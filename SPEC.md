@@ -4,7 +4,7 @@
 >
 > **Status:** Approved for implementation — decisions locked 2026-12-15 (§15) · **Owner:** Chris · **Last updated:** 2026-12-15
 >
-> **How to use this doc:** Implement §1–§14 top to bottom. Phases in §11 are ordered and each has an acceptance check. Decisions in §15 are settled — don't re-litigate them. Anything marked **[stretch]** is not required for v1 sign-off. ElevenLabs voice + music are **in scope for v1** (§8).
+> **How to use this doc:** The **contract** is §1–§3, §4 (table geometry/rules), §6, §12, §15 — build to those. Sections marked **Guidance** (§5, §7–§9, §11 sub-steps) describe a proven approach: follow them where useful, deviate where you find something simpler or better that reaches the same outcome and passes the checks in §12–§13. Phases in §11 are scope gates in order, each with a **Done when** check. Decisions in §15 are settled — don't re-litigate them. **[stretch]** items are optional. ElevenLabs voice + music are **in scope for v1** (§8).
 
 ---
 
@@ -53,7 +53,7 @@ Title screen ▶ Start ▶ Ball in chute ▶ Hold & release plunger ▶ Ball arc
 | Action | Desktop | Mobile / touch |
 |---|---|---|
 | Left flipper | `←` or `A` or `Z` | Touch/hold **left half** of the table area |
-| Right flipper | `→` or `D` or `/` or `M` | Touch/hold **right half** of the table area |
+| Right flipper | `→` or `D` or `/` | Touch/hold **right half** of the table area |
 | Plunger | Hold `Space` (or `Enter`), release to launch | Hold **LAUNCH** button, release |
 | Pause | `P` or `Esc` | Pause button (top bar) |
 | Mute everything | `M` | Sound button (top bar) |
@@ -239,33 +239,14 @@ All walls are line segments with **half-thickness 4**, default restitution **0.2
 
 ---
 
-## 5. Physics core (pure TypeScript, no three.js imports)
+## 5. Physics core — *Guidance* (pure TypeScript, no three.js imports)
 
-Lives in `src/game/engine/`. All functions take a mutable `World`/`Ball` and an `outEvents` array — **no allocations in the hot loop** (reuse scratch vectors).
+Lives in `src/game/engine/`. Take a mutable `World` and an `outEvents` array — avoid allocations in the hot loop (reuse scratch vectors).
 
-### 5.1 Data model
-```ts
-type Vec2 = { x: number; y: number };
-
-interface Wall { id: string; a: Vec2; b: Vec2; halfThickness: number; restitution: number; kind: 'wall' }
-
-interface ActiveFace { id: string; a: Vec2; b: Vec2; halfThickness: number; restitution: number; kick: number; cooldownMs: number; lastHitAt: number }
-
-interface Bumper { id: string; c: Vec2; r: number; restitution: number; kick: number; cooldownMs: number; lastHitAt: number }
-
-interface DropTarget { id: string; a: Vec2; b: Vec2; halfThickness: number; restitution: number; up: boolean; ingredient: string }
-
-interface Flipper { side: 'L' | 'R'; pivot: Vec2; length: number; radius: number; restAngle: number; upAngle: number; angle: number; omega: number; raised: boolean }
-
-interface Ball {
-  id: number; p: Vec2; v: Vec2; r: number;
-  active: boolean;              // false while captured in scoop / hidden
-  mode: 'chute' | 'play' | 'captured';
-  bornAt: number;               // sim time
-  laneDebounce: Record<'H' | 'O' | 'T', number>;
-  scoopImmuneUntil: number;
-}
-```
+### 5.1 World model (illustrative — type it however you like)
+- A `World` owns: balls, flippers, plunger state, static walls, active sling faces, bumpers, drop targets, lane and scoop sensors, sim clock, seeded RNG, and the event buffer.
+- Each ball needs at least: id, position, velocity, radius, lifecycle mode (`chute` until it clears the arc, `play`, `captured` in the scoop), and per-device debounce/immunity timestamps (lanes, scoop).
+- Engine events passed to the rules layer: `bumper`, `sling`, `lane`, `target`, `targetBankReset`, `scoop`, `drain`, `launch`. Composites (H-O-T complete, bank clear, mission progress) are derived in the rules layer, not the engine.
 
 ### 5.2 Collision primitives
 - **Circle vs segment (with half-thickness `h`):** closest point `q` on `[a,b]` to `p`; `d = p − q`; if `|d| < r + h` → push out along `n = normalize(d)` by penetration, and if `v·n < 0`: `v −= (1 + e)(v·n)n`. Segment endpoints are rounded (capsule), which is what we want for posts/walls.
@@ -320,7 +301,7 @@ any state ──quit/title──▶ title (confirm if mid-game? no — pause men
 
 ### 6.2 Serve / launch / drain rules
 - `serveBall()` in chute: ball created at (533, 98.5), `mode = 'chute'`. Plunger only accepts input while a ball is in `chute` mode at rest.
-- When a launched ball crosses `y > 720` or exits the chute into the playfield region (`x < 480`), set `mode = 'play'` and start the 12 s ball-save timer (unless already in multiball).
+- A ball stays in `chute` mode until it exits the chute wrap at the top-left arc exit into the playfield. Detect that as **`x < 480` (ball has left the x ≥ 506 chute channel)** — do **not** use a y-threshold alone, since a weak launch rises well past mid-table inside the chute before rolling back. On entering `play`, start the 12 s ball-save timer (unless already in multiball).
 - During `chute` mode the ball is still fully simulated (rolls back if weak, can be re-plunged).
 - On `drain`: remove ball.
   - If ball save > 0 and this was the only ball → respawn ball in chute, restart ball save to 0 (one save per serve), chatter "Hot bag saved!", no ball lost.
@@ -331,10 +312,10 @@ any state ──quit/title──▶ title (confirm if mid-game? no — pause men
 ### 6.3 Rule engine
 - Owns: `score`, `rankIndex`, `ballsLeft`, `ballSaveMs`, `awardTotals`, `deliveries`, mission state, H-O-T progress, target bank state.
 - Consumes engine events: `bumper`, `sling`, `lane`, `target`, `targetBankReset`, `scoop`, `rankUp` (derived), `drain`, `launch`, `ticketStart`, `ticketProgress`, `ticketReady`, `ticketDelivered`, `ticketFailed`, `rankUp`, `ballSaved`, `gameOver`, `newHighScore`.
-- **Pause semantics:** `paused` freezes sim time and mission timers. When a ball drains and balls remain, sim time for missions/ball-save still advances (timers drift) — simpler: mission timer only counts down while a ball is in `play` mode. Ball save counts down while in `play` mode too.
+- **Timer semantics:** `paused` freezes everything. Mission timers and ball-save only count down while at least one ball is in `play` mode (so they pause automatically between balls and while a ball sits on the plunger).
 
 ### 6.4 Persistence
-- `localStorage` keys: `pizza-cadet:scores:v1` (top 5), `pizza-cadet:settings:v1` (`{ muted, effects }`).
+- `localStorage` keys: `pizza-cadet:scores:v1` (top 5), `pizza-cadet:settings:v1` (`{ muted, musicOn, voiceOn, effects }`).
 - Wrap all storage access in try/catch (private mode / SSR). Read after mount only.
 
 ---
@@ -466,7 +447,7 @@ Keep SFX peak around −6 dBFS; rapid bumper hits must not clip.
   ```
 - The endpoint may return raw audio bytes **or** a JSON body with a URL — accept both (if `content-type` is JSON, read the audio URL from it and fetch that).
 - **Ship file:** `public/assets/audio/music/pizzeria-loop.mp3` (60–90 s, target ≤ 1.8 MB). Keep any raw master outside `public/` (or in a gitignored `assets-src/`). Loop cleanly in the browser; if the seam clicks, fix with a ~30 ms equal-power crossfade at build time or trim leading/trailing silence with ffmpeg. Generate once and commit — regenerating requires `--force-music`.
-- **One track in v1.** Script flags: `--music-only`, `--voice-only`, `--force`, `--force-music`, `--only=<ids>`, `--list-voices`, `--dry-run`. `--dry-run` prints what would be generated without calling the API.
+- **One track in v1.** Helpful script conveniences (name the flags however you like): dry-run (no API calls), regenerate-only-these-line-ids, force-all, regenerate-music-only, list voices.
 
 **SFX via ElevenLabs [stretch/P1]:** `POST https://api.elevenlabs.io/v1/sound-generation` (`{ "text": "…", "duration_seconds": 0.5–2, "prompt_influence": 0.4 }`) could replace selected synth SFX if they disappoint. Not required — synth SFX remain default and fallback.
 
@@ -476,7 +457,9 @@ Keep SFX peak around −6 dBFS; rapid bumper hits must not clip.
 
 ---
 
-## 9. Technical architecture
+## 9. Technical architecture — *Guidance*
+
+> The stack below is chosen; the file/module layout is a **suggested** shape, not a mandate. Rename, merge, or split modules freely as long as these boundaries hold: physics is pure TS with no three/DOM imports; rules/missions are headless and unit-testable; one orchestrator owns the three.js scene + loop; React only renders HUD/overlays and never re-renders the game.
 
 ### 9.1 Stack (pin versions at scaffold time)
 
@@ -493,7 +476,7 @@ Keep SFX peak around −6 dBFS; rapid bumper hits must not clip.
 
 **Explicitly NOT used (don't rabbit-hole):** `@react-three/fiber`/`drei` (game loop lives outside React; R3F adds friction for zero benefit here), a physics engine like `matter-js`/`rapier` (custom 2D physics is ~350 lines and gives precise flipper control + determinism), `howler` (native WebAudio is enough), `framer-motion` (CSS animations suffice), any audio/image files beyond §10 assets.
 
-### 9.2 Repo layout
+### 9.2 Repo layout (suggested)
 ```
 pinball/
 ├─ SPEC.md                      ← this file
@@ -525,7 +508,7 @@ pinball/
    ├─ state/ hudStore.ts   ← zustand; see §9.4
    ├─ game/
    │  ├─ types.ts          ← shared types/events
-   │  ├─ engine/  vec2.ts · rng.ts · physics.ts (World, step, collisions) · worldBuilder.ts? (optional split)
+   │  ├─ engine/  vec2.ts · rng.ts · physics.ts (World, step, collisions)
    │  ├─ table/   layout.ts (all coordinates/colliders/devices as data) · textures.ts (CanvasTexture generators: gingham, wood, labels, neon) · scene.ts (three scene, materials, lights, camera fit) · tableMesh.ts (cabinet, walls, tablecloth) · devices.ts (bumper/sling/target/lane/scoop/flipper/plunger meshes + update(fx)) · ballMesh.ts
    │  ├─ systems/ rules.ts · ranks.ts · missions.ts · chatter.ts · voiceLines.json · highScores.ts
    │  ├─ audio/   audioEngine.ts (synth SFX + clip/music playback + buses)
@@ -533,7 +516,7 @@ pinball/
    └─ game/engine/__tests__/ + systems/__tests__/
 ```
 
-### 9.3 Module contracts
+### 9.3 Module contracts (the parts worth keeping)
 - **`engine/`**: zero imports from three/React/DOM. Exports `createWorld(tableSpec)`, `step(world, dt, input, events)`, `setFlipper(world, side, down)`, `setPlunger(world, down)`, `serveBall(world)`. `events` is a preallocated array cleared each frame (typed `{type, id?, value?, pos?}`).
 - **`table/layout.ts`**: single source of truth for coordinates. Both the physics `World` and three.js meshes are built from it (`walls`, `bumpers`, `targets`, `lanes`, `scoop`, `flippers`, `slings`, `plunger`, `spawn`, `camera`). Adding a wall = one entry here.
 - **`systems/rules.ts`**: pure-ish class: `new Rules(opts)`; methods `startGame()`, `onEvent(ev, ctx)`, `tick(dtMs, ctx)`; emits rule events via callback; holds no DOM/three. Unit-testable headlessly.
@@ -542,9 +525,9 @@ pinball/
 - **`audio/audioEngine.ts`**: `unlock()`, `play(name, opts?)`, `startCharge()`, `stopCharge()`, `speak(lineId)` (plays voice clip if loaded; returns duration or null), `setMuted()`, `setMusic(on)`, `setVoice(on)`, `setPaused(bool)`, `setEffectsQuality()` — all no-op safely before unlock / when muted / on the server. Loads `/assets/audio/voice/manifest.json`, preloads clips + music after unlock; 404/decode failures are swallowed.
 - **`PinballGame.ts`**: the only class that touches both engine and three. Constructor `(canvas, { onHud, onChatter, onScreen })`. Owns the rAF via `renderer.setAnimationLoop`. On dispose: cancel loop, remove listeners, dispose geometries/materials/textures/renderer, disconnect audio.
 - **React ↔ engine bridge:** zustand `hudStore` holds view state; `GameShell` renders HUD/screens from the store; `GameCanvasInner` wires `onHud` → `store.getState().applyHud(patch)` (messages batched per frame; HUD never re-renders the engine). Buttons call store actions that call into a ref'd `PinballGame`. Keyboard input is attached by `PinballGame` on `window`; React overlays stop propagation on buttons.
-- **Debug hook (required for tests):** in dev/test and when `?debug=1`, expose `window.__PIZZA_CADET__ = { game, store }` with methods `startGame()`, `stepFor(ms)` (advance sim deterministically without waiting for rAF), `getState()` returning `{ screen, score, ballsLeft, rankIndex, ballCount, missionId, missionState, ballPos }`.
+- **Debug hook (required for tests):** in dev/test and when `?debug=1`, expose `window.__PIZZA_CADET__` with at least `startGame()`, `stepFor(ms)` (advance sim deterministically without waiting for rAF), `forceDrain()` (test helper) and `getState()` returning `{ screen, score, ballsLeft, rankIndex, ballCount, missionId, missionState, ballPos, chuteExitedCount }` (exact extra fields are up to you).
 
-### 9.4 HUD store shape (starting point)
+### 9.4 HUD store shape (illustrative starting point — adapt as needed)
 ```ts
 type Screen = 'title' | 'playing' | 'paused' | 'gameover';
 interface HudState {
@@ -630,10 +613,13 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 
 ## 11. Task checklist (execution order)
 
-> An implementing agent should work top to bottom, ticking boxes in this file as phases land. Each phase ends with its **Done when** check.
+> **How to work:** Phases are scope gates in order, not a literal file plan — pick the simplest approach that satisfies each **Done when** check and §12. Tick boxes in this file as phases land. Don't stop to ask questions the spec already answers; if genuinely blocked, pick the option closest to §15 and note it in your report.
+>
+> **Git:** `origin` is already set up (`git@github.com:cbonoz/pizza-cadet.git`, branch `main`) and pushing is authorized. Commit at each phase checkpoint and push to `origin main` (at minimum by the end of Phase 9). Never commit `.env`, `.next/`, `node_modules/`, or Playwright artifacts. Do **not** deploy to Vercel (or create Vercel projects) without Chris's go-ahead.
 
 ### Phase 0 — Scaffold & plumbing
-- [ ] Scaffold Next.js 16 (TS, App Router, `src/`, Tailwind v4, ESLint, `@/*` alias, npm). *The folder already contains `SPEC.md`; if `create-next-app` refuses, scaffold in a sibling temp dir and move files in (keep `SPEC.md`).*
+- [ ] Scaffold Next.js 16 (TS, App Router, `src/`, Tailwind v4, ESLint, `@/*` alias, npm). The repo root already has `SPEC.md`, `.git`, `.gitignore`, and `.env`, so `create-next-app` will likely refuse to scaffold in place — scaffold into a temp dir (e.g. `npx create-next-app@latest /tmp/pizza-cadet-scaffold --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --yes --disable-git`, dropping any flag the CLI rejects), copy the files into the repo root, and keep `package.json` name `pizza-cadet`.
+- [ ] Install Playwright's browser once: `npx playwright install chromium`.
 - [ ] Install `three`, `@types/three` (dev), `zustand`, `clsx`; dev deps `vitest`, `@playwright/test`, `prettier`.
 - [ ] `layout.tsx` with Bungee + Nunito via `next/font`, metadata ("Pizza Cadet — 3D Pinball"), theme color, viewport (`viewport-fit=cover`, no user scaling lock needed).
 - [ ] `globals.css`: Tailwind import, `@theme` color tokens, base styles (`overscroll-behavior: none`, `touch-action` handling, full-viewport app shell, safe-area padding).
@@ -663,7 +649,7 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 - [ ] Keyboard input (arrows/A/D/Z//, Space hold-release, P/Esc, M) with `preventDefault`, repeat-ignore, blur auto-pause.
 - [ ] Ball lifecycle: serve → chute → launch → play → drain → next ball → game over (scoring stubs OK); ball save timer.
 - [ ] Minimal HUD store + TopBar (score, balls) and Title / Pause / Game Over overlays with working Start / Resume / Restart.
-- [ ] Debug hook `window.__PIZZA_CADET__` with `startGame`, `stepFor`, `getState`.
+- [ ] Debug hook `window.__PIZZA_CADET__` with `startGame`, `stepFor`, `forceDrain`, `getState` (see §9.3).
 - **Done when:** a human can start a game, charge and fire the plunger, catch and shoot with both flippers, lose 3 balls through the gap, and see Game Over → Play Again. Weak launches roll back for a re-plunge.
 
 ### Phase 4 — Devices & juice
@@ -706,6 +692,7 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 - [ ] `README.md`: what it is, screenshot, controls, scripts, architecture map, tuning notes (how to change table coordinates/scoring), audio regeneration (`npm run audio:generate`, key in gitignored `.env`, never required to build), credits, deploy steps.
 - [ ] `npm run lint && npm run typecheck && npm run test && npm run build && npm run e2e` all green.
 - [ ] Deploy to Vercel **only if Chris asks**; otherwise document `vercel` / git-import steps and confirm `npm run build` is Vercel-clean.
+- [ ] Final commit + `git push origin main`; confirm `git ls-files | grep -c '^\\.env$'` is 0 and `.env` is ignored; remote shows the finished work.
 
 ---
 
@@ -720,6 +707,7 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 - [ ] Looks intentional and themed at 1440×900, 1280×720, and 390×844 (screenshots attached to the final report).
 - [ ] All assets original/generated/CC0 with `public/assets/CREDITS.md` (including ElevenLabs voice + music attribution). No secrets in the repo; the build requires no `ELEVENLABS_API_KEY`.
 - [ ] Next.js production build passes; README complete.
+- [ ] Work is committed and pushed to `origin main` on GitHub (`cbonoz/pizza-cadet`), with `.env` untracked.
 
 ---
 
@@ -729,9 +717,9 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 2. **Physics confidence:** keep the soak test in CI (`vitest run`), plus targeted trace tests.
 3. **Automated play (headless, via debug hook in Playwright):**
    - `startGame()` → `getState().screen === 'playing'`.
-   - Simulate plunger down, advance ≥ 950 ms, release, `stepFor(4000)` → `ballPos.y > 700` at some point and ball ends in playfield (`ballCount === 1`, not in chute). Expose last-ball position history or a `stats.chuteExited` counter for this.
-   - Optionally add a test-only `debug.forceAward(base)` / `debug.completeMission()` — **no**, prefer real events; if rule tests need shortcuts, keep them in Vitest on `Rules` directly, not in the shipped debug hook.
-   - `debug.forceDrain()` (test-only helper) ×3 → Game Over overlay; Play Again resets score to 0.
+   - Simulate plunger down, advance ≥ 950 ms, release, `stepFor(4000)` → `chuteExitedCount` increments (ball entered `play` mode via the top-left arc exit), and the ball is either still in play or has drained — never back at rest on the plunger.
+   - Don't add award/mission shortcuts to the debug hook — rule tests exercise `Rules` directly in Vitest.
+   - `debug.forceDrain()` ×3 (re-serving between balls) → Game Over overlay; Play Again resets score to 0.
 4. **Screenshots:** Playwright at desktop (1440×900), laptop (1280×720), mobile (390×844) on title, mid-game, and game over; visually inspect each before declaring done.
 5. **Manual feel pass:** the agent must verify (via screenshots + trace numbers where possible) that a full-charge launch exits the chute, flippers can send the ball up to the bumpers/top lanes, and a ball can be caught on a raised flipper then shot.
 6. **Audio checks:** `public/assets/audio/voice/manifest.json` resolves and every `voiceLines.json` key has a clip (or is explicitly unvoiced); music file exists and loops; Playwright records zero failed requests to `/assets/audio/*`; toggling Music/Voice/Mute behaves and persists across reload; temporarily renaming `manifest.json` shows graceful text-only fallback with no console errors.
