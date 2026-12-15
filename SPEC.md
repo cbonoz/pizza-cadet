@@ -2,9 +2,9 @@
 
 > A three.js pinball game in the spirit of *3D Pinball: Space Cadet*, re-themed as a neon pizzeria where you climb the ranks from **Dough Trainee** to **Slice Legend**.
 >
-> **Status:** Approved for implementation — decisions locked 2026-12-15 (§15) · **Owner:** Chris · **Last updated:** 2026-12-15
+> **Status:** Approved for implementation — decisions locked 2026-12-15, rev 2 (global KeyVal leaderboard added) (§15) · **Owner:** Chris · **Last updated:** 2026-12-15
 >
-> **How to use this doc:** The **contract** is §1–§3, §4 (table geometry/rules), §6, §12, §15 — build to those. Sections marked **Guidance** (§5, §7–§9, §11 sub-steps) describe a proven approach: follow them where useful, deviate where you find something simpler or better that reaches the same outcome and passes the checks in §12–§13. Phases in §11 are scope gates in order, each with a **Done when** check. Decisions in §15 are settled — don't re-litigate them. **[stretch]** items are optional. ElevenLabs voice + music are **in scope for v1** (§8).
+> **How to use this doc:** The **contract** is §1–§3, §4 (table geometry/rules), §6, §12, §15 — build to those. Sections marked **Guidance** (§5, §7–§9, §11 sub-steps) describe a proven approach: follow them where useful, deviate where you find something simpler or better that reaches the same outcome and passes the checks in §12–§13. Phases in §11 are scope gates in order, each with a **Done when** check. Decisions in §15 are settled — don't re-litigate them. **[stretch]** items are optional. ElevenLabs voice + music (§8) and the KeyVal top-5 leaderboard (§6.5) are **in scope for v1**.
 
 ---
 
@@ -22,12 +22,13 @@ Three balls, two flippers, one very opinionated dispatcher. Bounce a chrome pinb
 1. **Feels like pinball.** Flappers that actually catch and fire the ball, a plunger you charge, pop bumpers, slingshots, lanes, drop targets, a scoop. Tuned "arcade bouncy," not a physics thesis.
 2. **Has a personality.** Ranks, order-ticket missions, a chef backglass, juicy sound effects, an original music loop, and **Dispatch Donna with a real voice** (pre-rendered ElevenLabs lines).
 3. **Looks great in a browser.** Tilted 3D perspective, glossy toy-plastic materials, neon glow, chrome ball, responsive HUD that doesn't cover the flippers.
-4. **Runs on Next.js, deploys to Vercel.** Static-friendly, no backend in v1.
+4. **Runs on Next.js, deploys to Vercel.** One tiny server route (`/api/scores`) for the shared top-5 "Top Slices" leaderboard; everything else is client-side. No database, no accounts.
 5. **Playable on desktop keyboard and mobile touch.**
 6. **Maintainable and testable.** Pure-TS physics core with unit tests, a Playwright smoke test, and a debug hook so an agent can verify it.
 
 ### Non-goals (v1)
-- No multiplayer, accounts, server leaderboard, or database. (Local high scores only.)
+- No multiplayer, accounts, or database. The leaderboard is one shared top-5 document in KeyVal (§6.5), proxied by a server route, with a local mirror/fallback — no names, no profiles, no history beyond 5 rows.
+- No anti-cheat for the leaderboard. Scores are client-reported; it's a toy board, not a tournament.
 - No runtime or build-time calls to ElevenLabs. Voice and music are generated locally by a dev script and committed as static files — the API key never reaches the browser, the repo, or Vercel.
 - No multiple tables or table editor.
 - No 3D orbit/free camera during play, no VR, no gamepad API.
@@ -69,7 +70,7 @@ Title screen ▶ Start ▶ Ball in chute ▶ Hold & release plunger ▶ Ball arc
 - 3 balls per game. Typical game 3–6 minutes.
 - **Ball save:** 12 s after each launch. Draining during ball save returns the ball to the chute and does not consume a ball ("Hot bag saved!").
 - Game ends when the last ball drains after ball save expires → Game Over overlay with score, final rank, orders delivered, and new-high-score flag.
-- Top 5 scores persist in `localStorage` (`pizza-cadet:scores:v1`) with `{ score, rankIndex, deliveries, dateISO }`.
+- **Top 5 "Top Slices" leaderboard is global** (KeyVal via `/api/scores`, §6.5). Finished games with score > 0 are submitted; the board appears on the Title and Game Over screens. The same top 5 is mirrored in `localStorage` (`pizza-cadet:scores:v1`, `{ score, rankIndex, deliveries, dateISO }`) so bests show instantly and the game still works offline — if `/api/scores` is unavailable, the UI shows the local list with an "OFFLINE — LOCAL TOP 5" note.
 
 ### 3.4 The world
 - **Name:** PIZZA CADET
@@ -315,8 +316,39 @@ any state ──quit/title──▶ title (confirm if mid-game? no — pause men
 - **Timer semantics:** `paused` freezes everything. Mission timers and ball-save only count down while at least one ball is in `play` mode (so they pause automatically between balls and while a ball sits on the plunger).
 
 ### 6.4 Persistence
-- `localStorage` keys: `pizza-cadet:scores:v1` (top 5), `pizza-cadet:settings:v1` (`{ muted, musicOn, voiceOn, effects }`).
+- `localStorage` keys: `pizza-cadet:scores:v1` (local mirror of the top 5, §6.5), `pizza-cadet:settings:v1` (`{ muted, musicOn, voiceOn, effects }`).
 - Wrap all storage access in try/catch (private mode / SSR). Read after mount only.
+
+### 6.5 Global leaderboard — "Top Slices" (KeyVal)
+
+**Service:** [keyval.org](https://keyval.org) — a free, public, unauthenticated key-value store. Behavior verified 2026-12-15 against the live API:
+- **Read:** `GET https://api.keyval.org/get/{KEY}` (or `POST /get` with JSON `{ "key": KEY }`) → `{ status, key, val }`. A missing key returns HTTP 200 with `status: "-KEY-DOESNT-EXISTS-"` and `val: ""` — treat that as an empty board.
+- **Write:** `POST https://api.keyval.org/set` with JSON `{ "key": KEY, "val": VALUE }` → `{ status: "SUCCESS", ... }`. Use POST (not the GET `/set/{KEY}/{VALUE}` form) so key and value never appear in URLs or logs.
+- **Limits:** key 10–100 chars, value ≤ 300 chars. No auth — anyone who knows the key can read or overwrite it, so treat it as an unguessable token, not a real secret. It still stays server-side only (never in the browser bundle).
+
+**Key:** `KEYVAL_KEY` in the local, gitignored `.env` — a unique namespaced key `pizza-cadet-lb-<24 hex chars>` (already generated; the board is initialized to `[]` in Chris's `.env`; `.env.example` lists `KEYVAL_KEY=` with no value). For a Vercel deploy, set the same `KEYVAL_KEY` in project env settings (document in README; don't deploy).
+
+**Stored value (single document, ≤ 300 chars):** compact JSON array, max 5 rows, sorted by score descending: `[[score, rankIndex, deliveries, "YYYY-MM-DD"], ...]` — e.g. `[[140000,6,5,"2026-12-15"],[92000,5,3,"2026-12-14"]]` (~120–170 chars for 5 rows). Parse defensively: missing, malformed, or oversized → empty board; drop invalid rows; never throw to the client.
+
+**Route handler — `src/app/api/scores/route.ts`** (Node runtime, `export const dynamic = 'force-dynamic'`, fetch with `cache: 'no-store'`):
+- `GET /api/scores` → reads the board and returns `{ scores: ScoreEntry[], degraded?: true }` where `ScoreEntry = { score, rankIndex, deliveries, dateISO }`. If `KEYVAL_KEY` is unset, or KeyVal errors/times out (~2.5 s via `AbortSignal.timeout`), return `200 { scores: [], degraded: true }` — never a 500.
+- `POST /api/scores` with JSON body `{ score, rankIndex, deliveries }` → validate (body ≤ 1 KB; integers; `0 < score ≤ 5_000_000`; `0 ≤ rankIndex ≤ 6`; `0 ≤ deliveries ≤ 99`; bad input → 400), stamp `dateISO` server-side (UTC `YYYY-MM-DD`), read the board, merge with the pure helper `mergeScores()` in `src/game/systems/leaderboard.ts` (sort by score desc, ties → newer first, keep top 5), write it back, and return `{ scores, rank: placedIndex | null, degraded?: true }`. If the write fails, still return the merged list with `degraded: true` and status 200 so the client can keep its local copy.
+- Only the route handler reads `process.env.KEYVAL_KEY`. Nothing under `NEXT_PUBLIC_*`; the key must never appear in client components, `public/`, or the client JS bundle.
+
+**Accepted v1 limitations (don't over-engineer):**
+- Read-modify-write has no compare-and-swap, so two simultaneous submissions can drop one. Fine for a toy board.
+- Scores are client-reported and trivially spoofable via curl. No anti-cheat, no accounts. An optional best-effort in-memory per-IP rate limit (e.g. 20 POSTs/min) is welcome but not required.
+- KeyVal is a free third-party service with no SLA — every read and write path degrades gracefully to the local mirror.
+
+**Client behavior:**
+- `systems/highScores.ts` owns both layers: the `localStorage` mirror (updated immediately) and remote sync via `fetch('/api/scores')`.
+  - On mount (Title): `GET /api/scores`. While loading, show cached local scores without blocking play. If the global board responds, show it and merge it into the local mirror; on failure, show the local list plus the small "OFFLINE — LOCAL TOP 5" note.
+  - HUD `highScore` = best of (global board, local mirror).
+  - On game over: save locally first, then if `score > 0` POST the final score. When the response arrives, update the board and highlight the new row when `rank !== null`. `isNewHigh` is computed against the best known *before* this game. Never delay the Game Over overlay for the network.
+- Board UI: heading **"TOP SLICES"**, columns `#`, `SCORE`, `RANK`, `DATE` — no names or initials (decision #9). Five rows; on narrow phones compress to `# / score / rank`.
+- With no key, or KeyVal down: the game is fully playable and shows local top 5 with the offline tag.
+
+**Testing:** pure helpers (`parseBoard`, `serializeBoard`, `validateSubmission`, `mergeScores`) get Vitest coverage. Playwright intercepts `/api/scores` with `page.route` (never hits real KeyVal) and includes one degraded case (route aborts → local fallback visible, no console errors). Optional manual integration check: with `npm run dev` running, `curl http://localhost:3000/api/scores`, POST a sample score, GET again, then reset the board to `[]` if you left junk in it.
 
 ---
 
@@ -349,7 +381,7 @@ any state ──quit/title──▶ title (confirm if mid-game? no — pause men
 - If bloom + resize causes blurriness, clamp composer size to DPR 1.5.
 
 ### 7.4 HUD (DOM overlay, React + Tailwind, `pointer-events: none` except buttons)
-- **Top bar:** left — high score (small) above current **score** (large, tabular numerals, rolls up quickly); right — **rank badge** with next-rank progress bar and current multiplier (`×3`); **ball count** as three pizza-slice icons (spent slices dim); **orders delivered** count; icon buttons for pause and sound.
+- **Top bar:** left — high score (small; best of global + local) above current **score** (large, tabular numerals, rolls up quickly); right — **rank badge** with next-rank progress bar and current multiplier (`×3`); **ball count** as three pizza-slice icons (spent slices dim); **orders delivered** count; icon buttons for pause and sound.
 - **Mission ticket card** (top-center on desktop, under top bar on mobile): paper-ticket look, "ORDER #104 · BIG CHEESE", title, checklist with live counts (`Pies 2/3`, `Oven`), and a horizontal timer bar that turns red under 8 s. When ready, the "DELIVER → OVEN" chip glows. Success/fail stamp animation ("DELIVERED!" / "WALKED OUT").
 - **Chatter box:** bottom-left on desktop / above touch controls on mobile: circular Donna avatar, name, speech bubble; slide in from bottom, fade out.
 - **Ball-save indicator:** thin warm bar under the score or a small "HOT BAG SAVED" pill while active.
@@ -358,9 +390,9 @@ any state ──quit/title──▶ title (confirm if mid-game? no — pause men
 - HUD text must never overlap the ball/plunger at any supported viewport.
 
 ### 7.5 Screens
-- **Title:** dimmed attract scene, big neon logo "PIZZA CADET" (hand-built SVG/CSS with glow), tagline, primary **START GAME** button, "How to play" row of control chips, top-5 high-score list, mute toggle. Enter/Space starts.
+- **Title:** dimmed attract scene, big neon logo "PIZZA CADET" (hand-built SVG/CSS with glow), tagline, primary **START GAME** button, "How to play" row of control chips, **TOP SLICES** leaderboard (global top 5 with local/offline fallback note, §6.5), mute toggle. Enter/Space starts.
 - **Pause:** centered card — Resume, Restart game, Quit to title, toggles for **Music**, **Voice**, **Effects** (High/Low), and **Sound** (master mute), plus a control reference.
-- **Game over:** "SHIFT OVER" — final score (count-up), rank achieved with badge, orders delivered, ball save/high-score callout, top-5 list with the new entry highlighted, **PLAY AGAIN** (Enter/Space) and "Back to title".
+- **Game over:** "SHIFT OVER" — final score (count-up), rank achieved with badge, orders delivered, new-high-score callout when applicable, **TOP SLICES** leaderboard (global top 5 with the new entry highlighted; local/offline fallback note if degraded), **PLAY AGAIN** (Enter/Space) and "Back to title".
 - All overlays are real DOM (focusable buttons, visible focus rings), layered above the canvas; game input keys are disabled while overlays are open (except Enter/Space on title/gameover).
 
 ### 7.6 Fonts & UI system
@@ -418,7 +450,7 @@ Keep SFX peak around −6 dBFS; rapid bumper hits must not clip.
 **Key handling (non-negotiable):**
 - **Key source (primary): project-root `.env`.** Chris has already created `.env` locally with `ELEVENLABS_API_KEY=…` and added it to `.gitignore`. The script loads it itself — `process.loadEnvFile('.env')` in a try/catch (Node ≥ 20.12; local Node is 26) or a tiny manual `KEY=VALUE` parser (strip optional surrounding quotes) — so plain `npm run audio:generate` works from any shell with no `dotenv` dependency. Don't override a key that's already set in the environment.
 - **Precedence:** explicit env var (`ELEVENLABS_API_KEY=… npm run audio:generate`) → `.env` in the repo root → key exported from `~/.zshrc` if someone runs `zsh -ic 'npm run audio:generate'`. If none is found, fail with a readable message: `ELEVENLABS_API_KEY not found. Add it to .env (see .env.example).`
-- **Scope:** only `scripts/generate-audio.mjs` reads `.env`. App code, `next.config.ts`, and any build step must never read `ELEVENLABS_API_KEY` — it is a local generation secret, not a Next.js runtime env var.
+- **Scope:** only `scripts/generate-audio.mjs` reads `ELEVENLABS_API_KEY`. App code, `next.config.ts`, and any build step must never read it — it is a local generation secret, not a Next.js runtime env var. (The one other `.env` variable, `KEYVAL_KEY`, is read only by the server route in §6.5.)
 - Never print, log, or write the key; never prefix it with `NEXT_PUBLIC_`; never commit `.env`. `.gitignore` must cover `.env`, `.env.local`, and `.env.*` with `!.env.example`; `.env.example` lists only empty `ELEVENLABS_API_KEY=` and optional `ELEVENLABS_VOICE_ID=`.
 - Key verified working on 2026-12-15 (voices endpoint 200, TTS 200). The subscription endpoint returned 401 — don't depend on it; handle 401/402/429 from generation calls as fatal/quota errors with a readable message.
 
@@ -472,7 +504,8 @@ Keep SFX peak around −6 dBFS; rapid bumper hits must not clip.
 | Unit tests | **Vitest** | 5.x | Pure-TS physics/rules tests, no DOM |
 | E2E | **Playwright** (`@playwright/test`) | 1.6x | Smoke test + screenshots |
 | Lint | ESLint (Next config) + Prettier | latest | Standard |
-| Deploy | **Vercel** | — | Zero-config for Next.js; Node ≥ 20.9 |
+| Deploy | **Vercel** | — | Zero-config for Next.js; `/api/scores` runs as a serverless function; Node ≥ 20.9 |
+| Leaderboard store | **KeyVal** (keyval.org) via plain `fetch` in a route handler | REST (verified 2026-12-15) | Shared top-5 document; no SDK, no database, no signup (§6.5) |
 
 **Explicitly NOT used (don't rabbit-hole):** `@react-three/fiber`/`drei` (game loop lives outside React; R3F adds friction for zero benefit here), a physics engine like `matter-js`/`rapier` (custom 2D physics is ~350 lines and gives precise flipper control + determinism), `howler` (native WebAudio is enough), `framer-motion` (CSS animations suffice), any audio/image files beyond §10 assets.
 
@@ -498,6 +531,7 @@ pinball/
    │  ├─ layout.tsx        ← fonts, metadata (title/description/themeColor), OG image
    │  ├─ globals.css       ← Tailwind import + @theme tokens + keyframes
    │  ├─ page.tsx          ← server component rendering <GameShell/>
+   │  ├─ api/scores/route.ts ← GET/POST "Top Slices" board via KeyVal (server-only; reads KEYVAL_KEY)
    │  └─ icon.svg
    ├─ components/
    │  ├─ GameShell.tsx     ← 'use client'; title/HUD/overlays + lazily mounted canvas
@@ -510,7 +544,7 @@ pinball/
    │  ├─ types.ts          ← shared types/events
    │  ├─ engine/  vec2.ts · rng.ts · physics.ts (World, step, collisions)
    │  ├─ table/   layout.ts (all coordinates/colliders/devices as data) · textures.ts (CanvasTexture generators: gingham, wood, labels, neon) · scene.ts (three scene, materials, lights, camera fit) · tableMesh.ts (cabinet, walls, tablecloth) · devices.ts (bumper/sling/target/lane/scoop/flipper/plunger meshes + update(fx)) · ballMesh.ts
-   │  ├─ systems/ rules.ts · ranks.ts · missions.ts · chatter.ts · voiceLines.json · highScores.ts
+   │  ├─ systems/ rules.ts · ranks.ts · missions.ts · chatter.ts · voiceLines.json · leaderboard.ts (pure board helpers) · highScores.ts (local mirror + /api/scores sync)
    │  ├─ audio/   audioEngine.ts (synth SFX + clip/music playback + buses)
    │  └─ PinballGame.ts    ← orchestrator: owns World + scene + Rules; public API start(), pause(), resume(), restart(), setMuted(), setMusic(), setVoice(), setEffects(), dispose(), debug
    └─ game/engine/__tests__/ + systems/__tests__/
@@ -540,7 +574,7 @@ interface HudState {
   rankUp: { rankIndex: number; at: number } | null;      // for toast animation
   chatter: { id: number; text: string } | null;
   lastGame: { score: number; rankIndex: number; deliveries: number; isNewHigh: boolean } | null;
-  scores: ScoreEntry[];
+  scores: ScoreEntry[]; scoresSource: 'loading' | 'global' | 'local'; // local = offline fallback
   muted: boolean; musicOn: boolean; voiceOn: boolean; effects: 'high' | 'low';
   // actions: startGame, togglePause, restart, quitToTitle, toggleMute, toggleMusic, toggleVoice, toggleEffects, plungerDown, plungerUp, flipperDown(side), flipperUp(side)
 }
@@ -555,7 +589,7 @@ Score/time displays animate in CSS/JS from these values; throttle `timeLeftMs` u
 ### 9.6 Next.js specifics & gotchas
 - `page.tsx` is a Server Component that renders `<GameShell />`. All browser/three code sits behind `'use client'` + `next/dynamic(..., { ssr: false })` imported from a Client Component (Next 15+ forbids `ssr:false` in Server Components). Never import `three` in a Server Component.
 - `window`/`document`/`localStorage` only inside `useEffect`/handlers/game code.
-- No `output: 'export'` needed for Vercel. **No runtime/build env vars in v1** — `ELEVENLABS_API_KEY` is only read by the local `scripts/generate-audio.mjs`; committed audio files under `public/` are served as static assets. Set `metadataBase` or keep OG image via `app/opengraph-image.tsx` or a static `public/og.png` referenced in metadata.
+- Don't use `output: 'export'` — the app deploys as a normal Next.js app on Vercel so the `/api/scores` route handler works as a serverless function. **One server env var in v1: `KEYVAL_KEY`**, read only inside `app/api/scores/route.ts` (never `NEXT_PUBLIC_`, never imported into client code). `ELEVENLABS_API_KEY` is read only by the local `scripts/generate-audio.mjs`; committed audio files under `public/` (and assets) are served as static assets. Both vars live in the developer's gitignored `.env`. Set `metadataBase` or keep OG image via `app/opengraph-image.tsx` or a static `public/og.png` referenced in metadata.
 - Fonts via `next/font/google` in `layout.tsx`, exposed as CSS variables (`--font-display`, `--font-ui`).
 
 ---
@@ -600,7 +634,7 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 - Everything must be original or CC0/public-domain. Record source + license in `public/assets/CREDITS.md` (e.g., "backglass.webp — AI-generated for this project, 2026-12-15").
 - If a generated asset looks off, regenerate with a tighter prompt (specify "retro 1950s pizzeria neon sign illustration, cartoon pizza slice mascot wearing a paper cadet hat, no text, no letters, warm reds and cream, clean shapes") rather than blocking the build; procedural fallback is always acceptable.
 - Optional CC0 audio packs (Kenney.nl "UI Audio" / "Impact Sounds") only if synth SFX disappoint; not expected.
-- **Secrets:** `ELEVENLABS_API_KEY` lives only in the developer's local, gitignored `.env` (never committed, never `NEXT_PUBLIC_*`, never read by app/build code, never in logs/screenshots). `.env.example` documents names only. `.gitignore` includes `.env`, `.env.local`, `.env.*`, `!.env.example`, `.next/`, `node_modules/`, `assets-src/`, Playwright artifacts. (Chris's `.env` and `.gitignore` currently exist at the repo root — keep/merge them when scaffolding; don't overwrite `.env`.)
+- **Secrets:** both vars live only in the developer's local, gitignored `.env` (never committed, never in logs/screenshots): `ELEVENLABS_API_KEY` (read only by the local audio script) and `KEYVAL_KEY` (read only by `app/api/scores/route.ts`). Neither is ever `NEXT_PUBLIC_*`. `.env.example` documents names only: `ELEVENLABS_API_KEY=`, `ELEVENLABS_VOICE_ID=`, `KEYVAL_KEY=`. `.gitignore` includes `.env`, `.env.local`, `.env.*`, `!.env.example`, `.next/`, `node_modules/`, `assets-src/`, Playwright artifacts. (Chris's `.env` already contains `ELEVENLABS_API_KEY` and `KEYVAL_KEY`, and `.gitignore` exists at the repo root — keep/merge them when scaffolding; never overwrite `.env`.)
 - **Audio credits:** add the ElevenLabs voice + music lines from §8.3 to `CREDITS.md`.
 
 ### 10.3 Useful utilities
@@ -608,6 +642,7 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 - `renderer.info` (draw calls) and a simple FPS meter behind `?debug=1`.
 - `three` built-in `CanvasTexture`, `ShapeGeometry`, `ExtrudeGeometry`, `LatheGeometry`, `InstancedMesh` (for pepperoni slices if desired).
 - Node ≥ 20.9 (Next 16 requirement). Local machine has Node 26 + npm 11.
+- KeyVal: no SDK — `fetch('https://api.keyval.org/get/' + key)` / `POST /set` inside the route handler (`AbortSignal.timeout(2500)`, `cache: 'no-store'`). `next/server` route handlers for `GET`/`POST`; test the helpers directly, not the network.
 
 ---
 
@@ -625,7 +660,7 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 - [ ] `globals.css`: Tailwind import, `@theme` color tokens, base styles (`overscroll-behavior: none`, `touch-action` handling, full-viewport app shell, safe-area padding).
 - [ ] `page.tsx` → `GameShell` → lazily loaded `GameCanvasInner` mounting a placeholder canvas; `PinballGame` stub creating renderer/scene/camera/resize loop with a test cube.
 - [ ] Scripts: `dev`, `build`, `start`, `lint`, `test` (vitest run), `test:watch`, `e2e`, `typecheck`, `audio:generate` (`node scripts/generate-audio.mjs`).
-- [ ] `.gitignore` (`.next/`, `node_modules/`, `.env`, `.env.local`, `.env.*`, `!.env.example`, `assets-src/`, `test-results/`, `playwright-report/`), `.env.example` (names only), `.gitattributes` optional. **Keep the existing local `.env` and merge the existing `.gitignore` (currently ignores `.env`) — don't overwrite `.env`.**
+- [ ] `.gitignore` (`.next/`, `node_modules/`, `.env`, `.env.local`, `.env.*`, `!.env.example`, `assets-src/`, `test-results/`, `playwright-report/`), `.env.example` (names only: `ELEVENLABS_API_KEY=`, `ELEVENLABS_VOICE_ID=`, `KEYVAL_KEY=`), `.gitattributes` optional. **Keep the existing local `.env` (already has `ELEVENLABS_API_KEY` + `KEYVAL_KEY`) and merge the existing `.gitignore` — never overwrite `.env`.**
 - [ ] If `create-next-app` writes its own `.gitignore`, merge rather than replace so `.env` stays ignored; verify before the first commit.
 - **Done when:** `npm run dev` shows a full-window three.js canvas with a spinning/blue placeholder, no console errors, `npm run build` and `npm run lint` pass.
 
@@ -657,17 +692,17 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 - [ ] Ball trail/glow (subtle), bumper hit lighting pulses.
 - **Done when:** every device in §4.4 scores correctly with distinct visual + audio feedback; a full game can be completed using every device (verify with debug hook + manual play).
 
-### Phase 5 — Ranks, missions, chatter, high scores
+### Phase 5 — Ranks, missions, chatter, leaderboard
 - [ ] `systems/ranks.ts`, `systems/rules.ts` per §3.5–§3.7, §6.3: multipliers, rank-ups, ticket cycle, timers, ready/deliver/fail, ordering, pause-on-drain semantics.
 - [ ] `systems/chatter.ts` with line tables (backed by `voiceLines.json`, line IDs matching §8.3) and priority queue; wire all events.
-- [ ] `systems/highScores.ts` (top 5, settings persistence, try/catch).
-- [ ] Unit tests for rules/missions/ranks (thresholds, multipliers, ticket cycle incl. ready/early-scoop/expiry, ball save, game over).
-- **Done when:** tests green and a played game visibly cycles tickets, delivers and fails them, ranks up with fanfare/chatter, and persists high scores across reload.
+- [ ] **Top Slices leaderboard (§6.5):** `systems/leaderboard.ts` pure helpers (`parseBoard`, `serializeBoard`, `validateSubmission`, `mergeScores`), `app/api/scores/route.ts` (GET + POST via KeyVal using `process.env.KEYVAL_KEY`, 2.5 s timeout, graceful `degraded: true`), and `systems/highScores.ts` (localStorage mirror + `/api/scores` sync + settings persistence, try/catch everywhere).
+- [ ] Unit tests: rules/missions/ranks (thresholds, multipliers, ticket cycle incl. ready/early-scoop/expiry, ball save, game over) **and** leaderboard helpers (parse malformed/oversized/`-KEY-DOESNT-EXISTS-`, serialize ≤ 300 chars, validation rejects bad input, merge sorts/ties/truncates to top 5). No network in unit tests.
+- **Done when:** tests green; a played game flips tickets, delivers and fails them, and ranks up with fanfare/chatter; with `npm run dev` running, `curl localhost:3000/api/scores` returns the board, a POSTed sample score persists and comes back on the next GET (reset junk to `[]` afterward), and with the route/key unavailable the client falls back to the local top 5 with no errors.
 
 ### Phase 6 — HUD & screens (polish pass)
 - [ ] Build all HUD components in §7.4 with the visual language of §7.1 (ticket card, rank badge + progress bar, multiplier, ball icons, deliveries, ball-save pill, chatter box with Donna avatar, optional score pops).
 - [ ] TouchControls (flipper zones + LAUNCH button with charge ring) shown on coarse pointers / small screens; verify multi-touch.
-- [ ] Title, Pause (Resume/Restart/Quit, Music, Voice, Effects, Sound), Game Over (count-up score, high-score table, highlight new entry) fully styled; keyboard focus + Enter/Space shortcuts.
+- [ ] Title, Pause (Resume/Restart/Quit, Music, Voice, Effects, Sound), Game Over (count-up score, **TOP SLICES** leaderboard with new-entry highlight, loading/offline states, new-high callout) fully styled; keyboard focus + Enter/Space shortcuts.
 - [ ] Responsive layout tuning at all §7.2 viewports; safe-area insets.
 - **Done when:** HUD never covers flippers/plunger, overlays are keyboard-navigable, mobile portrait is genuinely playable, and the game looks like a finished product.
 
@@ -686,10 +721,10 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 - [ ] Optional **[stretch]** Hot Bag Multiball; **[stretch]** nudge/tilt; **[stretch]** ElevenLabs SFX replacements. Only if everything above is done and tested.
 
 ### Phase 9 — QA, performance, docs, deploy
-- [ ] Playwright smoke test (`e2e/smoke.spec.ts`): load page → Start → hold/release Space → ball leaves chute (via debug hook) → force drain ×3 via debug or `stepFor` → Game Over overlay visible → Play Again resets score. Screenshots at 1440×900 and 390×844 saved as artifacts.
+- [ ] Playwright smoke test (`e2e/smoke.spec.ts`): load page → Start → hold/release Space → ball leaves chute (via debug hook) → force drain ×3 via debug or `stepFor` → Game Over overlay visible → Play Again resets score. Stub `/api/scores` with `page.route` (GET returns a fixture board, POST echoes a merged board) so tests never touch the real KeyVal; add one degraded case where the route aborts and the "OFFLINE — LOCAL TOP 5" fallback shows. Screenshots at 1440×900 and 390×844 saved as artifacts.
 - [ ] Manual QA pass: 5 full games desktop, 2 on a phone-sized viewport; check stuck balls, console errors, audio 404s, memory growth, pause/blur behavior, music/voice/mute toggles and persistence, clip/bubble sync, music loop seam, reduced-motion mode.
 - [ ] Performance: 60 fps target on desktop (Apple Silicon), draw calls reasonable (`renderer.info`), no long tasks > 100 ms during play; record actual numbers in README.
-- [ ] `README.md`: what it is, screenshot, controls, scripts, architecture map, tuning notes (how to change table coordinates/scoring), audio regeneration (`npm run audio:generate`, key in gitignored `.env`, never required to build), credits, deploy steps.
+- [ ] `README.md`: what it is, screenshot, controls, scripts, architecture map, tuning notes (how to change table coordinates/scoring), audio regeneration (`npm run audio:generate`, key in gitignored `.env`, never required to build), leaderboard setup (KeyVal key in `.env`; on Vercel set `KEYVAL_KEY` in project env; how to reset the board), credits, deploy steps.
 - [ ] `npm run lint && npm run typecheck && npm run test && npm run build && npm run e2e` all green.
 - [ ] Deploy to Vercel **only if Chris asks**; otherwise document `vercel` / git-import steps and confirm `npm run build` is Vercel-clean.
 - [ ] Final commit + `git push origin main`; confirm `git ls-files | grep -c '^\\.env$'` is 0 and `.env` is ignored; remote shows the finished work.
@@ -701,11 +736,12 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 - [ ] All Phase 0–9 **must** items are checked (stretch items optional).
 - [ ] `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, `npm run e2e` pass from a clean install (`rm -rf node_modules .next && npm ci`).
 - [ ] A new player can go from landing on `/` to playing within one click, understands controls from the title screen, and finishes a 3-ball game without instructions.
-- [ ] Full game loop: 3 balls, ball save, ranks ×1–×7, all three tickets deliverable and failable, chatter, SFX, high scores persisted, clean restart.
+- [ ] Full game loop: 3 balls, ball save, ranks ×1–×7, all three tickets deliverable and failable, chatter, SFX, leaderboard persisted (global via `/api/scores`, local mirror), clean restart.
 - [ ] Audio: synth SFX, **voiced** Dispatch Donna clips covering every chatter line, and an original looping music bed — each with working toggles (`M` master mute, pause-menu Music/Voice). Game degrades gracefully to text + SFX if audio files are missing.
+- [ ] **Top Slices leaderboard:** finished games POST to `/api/scores` and land on the shared KeyVal board, which is displayed on the Title and Game Over screens; the new entry is highlighted; offline/unset-key mode falls back to local top 5 with the offline note and zero errors; no key material in the client bundle.
 - [ ] No console errors/warnings and no failed `/assets/audio/*` requests during a full game; no stuck balls in the soak test or manual play; ball never escapes the cabinet.
 - [ ] Looks intentional and themed at 1440×900, 1280×720, and 390×844 (screenshots attached to the final report).
-- [ ] All assets original/generated/CC0 with `public/assets/CREDITS.md` (including ElevenLabs voice + music attribution). No secrets in the repo; the build requires no `ELEVENLABS_API_KEY`.
+- [ ] All assets original/generated/CC0 with `public/assets/CREDITS.md` (including ElevenLabs voice + music attribution). No secrets in the repo (`ELEVENLABS_API_KEY` and `KEYVAL_KEY` stay in local `.env`; the build requires neither, and `KEYVAL_KEY` appears only in server code).
 - [ ] Next.js production build passes; README complete.
 - [ ] Work is committed and pushed to `origin main` on GitHub (`cbonoz/pizza-cadet`), with `.env` untracked.
 
@@ -723,8 +759,9 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 4. **Screenshots:** Playwright at desktop (1440×900), laptop (1280×720), mobile (390×844) on title, mid-game, and game over; visually inspect each before declaring done.
 5. **Manual feel pass:** the agent must verify (via screenshots + trace numbers where possible) that a full-charge launch exits the chute, flippers can send the ball up to the bumpers/top lanes, and a ball can be caught on a raised flipper then shot.
 6. **Audio checks:** `public/assets/audio/voice/manifest.json` resolves and every `voiceLines.json` key has a clip (or is explicitly unvoiced); music file exists and loops; Playwright records zero failed requests to `/assets/audio/*`; toggling Music/Voice/Mute behaves and persists across reload; temporarily renaming `manifest.json` shows graceful text-only fallback with no console errors.
-7. **Secrets check:** `git grep -n "ELEVENLABS\|xi-api-key"` shows no key values (only variable names/docs); `npm run build` succeeds with `ELEVENLABS_API_KEY` unset.
-8. **Final report:** list completed phases, screenshots, test/build output summary, audio manifest summary (clip count, total size), known limitations, and any stretch items skipped.
+7. **Leaderboard checks:** Vitest covers the pure board helpers; with `next dev` running, `curl -s localhost:3000/api/scores` returns `{ scores: [...] }`, a POST of `{ "score": 123450, "rankIndex": 5, "deliveries": 3 }` appears in the response and in the next GET (reset to `[]` after testing), bad bodies get 400, and renaming `KEYVAL_KEY` away in a scratch run returns `degraded: true` with 200. Playwright stubs `/api/scores` and never calls the real KeyVal.
+8. **Secrets check:** `git grep -n "ELEVENLABS\|xi-api-key\|KEYVAL_KEY\|pizza-cadet-lb-"` shows no values (only variable names/docs/placeholder); `grep -r "pizza-cadet-lb-\|FGY2WhTYpPnrIDTdsKH5" .next/static` finds nothing sensitive (the voice ID is fine to expose, the KeyVal key is not); `npm run build` succeeds with no env vars set at all.
+9. **Final report:** list completed phases, screenshots, test/build output summary, audio manifest summary (clip count, total size), leaderboard status (board contents or `[]`, degraded-path verified), known limitations, and any stretch items skipped.
 
 ---
 
@@ -741,11 +778,13 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 | Next.js SSR import errors from three/window | All game code behind client components, dynamic import `ssr:false`; unit tests run in node env without DOM |
 | AI-generated art looks off or has garbled text | Generate with "no text" prompts; keep text in DOM/SVG; procedural fallback for every non-hero asset; regenerate at most twice before falling back |
 | Audio clipping or blocked autoplay | Unlock on first click/Start; compressor limiter; buses with headroom (music 0.22, ducked under voice); master mute/toggles persisted; lazy context creation |
-| **ElevenLabs key leaks into repo/bundle/logs** | Key only read by the local dev script from the gitignored `.env` (or env); never `NEXT_PUBLIC_`, never imported by app/build code, never written to files, never logged; `.gitignore` covers `.env*` with `!.env.example`; committed mp3s mean no key is needed to build, run, test, or deploy; secrets grep check in §13 |
+| **Secrets leak into repo/bundle/logs** (`ELEVENLABS_API_KEY`, `KEYVAL_KEY`) | Both live only in the gitignored `.env`; never `NEXT_PUBLIC_`, never logged. `ELEVENLABS_API_KEY` is read only by the local audio script; `KEYVAL_KEY` is read only inside `app/api/scores/route.ts`. `.gitignore` covers `.env*` with `!.env.example`; committed mp3s mean no ElevenLabs key is needed to build, run, test, or deploy; grep checks on tracked files + `.next/static` in §13 |
+| KeyVal outage, malformed board, or race dropping a score | 2.5 s timeout + try/catch → `degraded: true`; client keeps its local mirror and shows "OFFLINE — LOCAL TOP 5"; defensive parse of the ≤ 300-char doc; read-modify-write is best-effort (no CAS) and accepted; README documents how to reset the board to `[]` |
+| Leaderboard abuse (spoofed scores via curl) | Accepted for a toy board: strict input validation and value caps, anonymous entries (no names), optional best-effort per-IP rate limit, nothing security-sensitive trusts the board |
 | ElevenLabs call fails / quota / model drift | Script retries 429/5xx with backoff, skips existing files (idempotent, resumable), reports failures clearly; response handling accepts raw audio or JSON-with-URL; committed clips are checked in so the game never depends on the API at build/run time; fallback is text + synth SFX |
 | Voice/music files bloat the bundle or loop seam clicks | ~45 short clips ≈ 1–2 MB total, one ≤ 1.8 MB music loop, optional 64 kbps re-encode; loop seam fixed with ffmpeg trim/crossfade; all lazy-loaded after unlock |
 | Voice lines drift from chatter copy | `voiceLines.json` is the single source of truth for both `chatter.ts` and the generation script; unit test asserts coverage; `--force` regenerates after text edits |
-| Scope creep (multiball, leaderboard, more tables, ElevenLabs SFX) | Stretch items explicitly gated behind Phase 8 completion; v1 DoD is the contract |
+| Scope creep (multiball, more tables, initials entry, ElevenLabs SFX) | Stretch items explicitly gated behind Phase 8 completion; v1 DoD is the contract |
 
 ---
 
@@ -754,7 +793,7 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 | # | Question | Decision | Notes |
 |---|---|---|---|
 | 1 | **Hot Bag Multiball** in v1 or stretch? | **Stretch (P1)** — not in v1 | Engine already supports `balls[]`; add only after Phase 8 is done |
-| 2 | **Leaderboard:** local vs global? | **Local top-5 only** | No initials entry, no backend, no accounts |
+| 2 | **Leaderboard:** local vs global? | **Global top-5 "Top Slices" via KeyVal** (updated 2026-12-15) | Unique key `KEYVAL_KEY` in `.env` (already generated; board initialized to `[]`), read only by the server route `GET/POST /api/scores`; anonymous entries (rank + date, no initials per #9); `localStorage` mirror + offline fallback. Details in §6.5 |
 | 3 | **Donna's voice** | **Yes — pre-rendered ElevenLabs TTS** using `ELEVENLABS_API_KEY` from the local, gitignored `.env` (zshrc/env overrides still work) | Generate locally, commit clips; never call the API at runtime/build. Default voice **Laura** (`FGY2WhTYpPnrIDTdsKH5`), model `eleven_multilingual_v2`; override with `ELEVENLABS_VOICE_ID` (backup: Jessica, `cgSgspJ2msm6clMCkdW9`). Text chatter always shown alongside. §8.3 |
 | 4 | **Music** | **Yes — one ElevenLabs Music instrumental loop** (`music_v1`, prompt in §8.3), default on at low volume | Synth SFX stay the default for gameplay sounds; ElevenLabs SFX replacements are stretch/P1. Separate Music/Voice toggles in the pause menu |
 | 5 | **Art direction** | **Neon pizzeria at night** | Warm tungsten + pink/amber neon, checkered tablecloth, oak rails |
@@ -774,7 +813,7 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 
 - Hot Bag Multiball as a full mode with its own music sting and 3-ball juggling.
 - More tickets: "Route 66" (hit the scoop twice), "Combo Special" (hit all 3 bumpers within 4 s), "Free Delivery" (skill shot: full-power launch + H-O-T + scoop).
-- Global leaderboard with initials entry and "Today's Top Slice."
+- Leaderboard extras: initials entry, daily "Today's Top Slice" boards, moderation/reset tooling, anti-cheat.
 - Second table: "Deep Sea Cadet" or "Taco Cadet" reusing the engine (layout data swapped).
 - Nudge/tilt with Shift + accelerometer shake; tilt warnings and TILT.
 - Daily seeded "Shift Challenge" (same ticket order + jitter seed).
