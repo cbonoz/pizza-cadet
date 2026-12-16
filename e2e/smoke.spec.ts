@@ -71,6 +71,9 @@ type DebugApi = {
     chuteExitedCount: number;
     launches: number;
     scoresSource: string;
+    audioReady: boolean;
+    audioClips: number;
+    audioMusic: boolean;
   };
 };
 
@@ -101,6 +104,11 @@ test('desktop: title → launch → play → game over → play again', async ({
   await expect.poll(async () => (await debugState(page)).screen).toBe('playing');
   await expect(page.getByText('DOUGH TRAINEE')).toBeVisible();
   await expect(page.getByText('×1')).toBeVisible();
+
+  // Audio unlocks on the Start click and the 39 voice clips + music loop decode in the background
+  await expect.poll(async () => (await debugState(page)).audioClips, { timeout: 15_000 }).toBe(39);
+  await expect.poll(async () => (await debugState(page)).audioMusic, { timeout: 15_000 }).toBe(true);
+  expect((await debugState(page)).audioReady).toBe(true);
 
   // Charge with Space for ~1 s, release → launch
   await page.keyboard.down('Space');

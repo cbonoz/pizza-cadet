@@ -40,6 +40,11 @@ export interface DebugState {
   orderNo: number;
   scoresSource: ScoresSource;
   soundCount: number;
+  audioReady: boolean;
+  audioClips: number;
+  audioMusic: boolean;
+  drawCalls: number;
+  triangles: number;
 }
 
 export interface DebugApi {
@@ -334,6 +339,7 @@ export class PinballGame {
       this.env.setDrift(Math.sin(this.attractT * 0.32) * 16, Math.sin(this.attractT * 0.21) * 5);
     }
 
+    this.devices.setAttract(this.screen === 'title');
     this.devices.syncFromWorld(this.world);
     this.devices.update(dt);
     this.env.render();
@@ -881,6 +887,11 @@ export class PinballGame {
       orderNo: this.rules.orderCounter,
       scoresSource: this.scoresSource,
       soundCount: this.soundCount,
+      audioReady: this.audio.ready,
+      audioClips: this.audio.voiceClipCount,
+      audioMusic: this.audio.musicLoaded,
+      drawCalls: this.env.rendererInfo().calls,
+      triangles: this.env.rendererInfo().triangles,
     };
   }
 

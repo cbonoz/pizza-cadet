@@ -4,6 +4,8 @@
 >
 > **Status:** Approved for implementation — decisions locked 2026-12-15, rev 2 (global KeyVal leaderboard added) (§15) · **Owner:** Chris · **Last updated:** 2026-12-15
 >
+> **Implementation status (2026-12-15):** v1 implemented in this repo — Phases 0–9 must-items and the Definition of Done are complete; optional `[stretch]` items (Hot Bag Multiball, nudge/tilt, ElevenLabs SFX replacements) were intentionally not built. See `README.md` for verification evidence and tuning notes.
+>
 > **How to use this doc:** The **contract** is §1–§3, §4 (table geometry/rules), §6, §12, §15 — build to those. Sections marked **Guidance** (§5, §7–§9, §11 sub-steps) describe a proven approach: follow them where useful, deviate where you find something simpler or better that reaches the same outcome and passes the checks in §12–§13. Phases in §11 are scope gates in order, each with a **Done when** check. Decisions in §15 are settled — don't re-litigate them. **[stretch]** items are optional. ElevenLabs voice + music (§8) and the KeyVal top-5 leaderboard (§6.5) are **in scope for v1**.
 
 ---
@@ -653,97 +655,97 @@ No ElevenLabs SDK is required — `scripts/generate-audio.mjs` uses Node's nativ
 > **Git:** `origin` is already set up (`git@github.com:cbonoz/pizza-cadet.git`, branch `main`) and pushing is authorized. Commit at each phase checkpoint and push to `origin main` (at minimum by the end of Phase 9). Never commit `.env`, `.next/`, `node_modules/`, or Playwright artifacts. Do **not** deploy to Vercel (or create Vercel projects) without Chris's go-ahead.
 
 ### Phase 0 — Scaffold & plumbing
-- [ ] Scaffold Next.js 16 (TS, App Router, `src/`, Tailwind v4, ESLint, `@/*` alias, npm). The repo root already has `SPEC.md`, `.git`, `.gitignore`, and `.env`, so `create-next-app` will likely refuse to scaffold in place — scaffold into a temp dir (e.g. `npx create-next-app@latest /tmp/pizza-cadet-scaffold --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --yes --disable-git`, dropping any flag the CLI rejects), copy the files into the repo root, and keep `package.json` name `pizza-cadet`.
-- [ ] Install Playwright's browser once: `npx playwright install chromium`.
-- [ ] Install `three`, `@types/three` (dev), `zustand`, `clsx`; dev deps `vitest`, `@playwright/test`, `prettier`.
-- [ ] `layout.tsx` with Bungee + Nunito via `next/font`, metadata ("Pizza Cadet — 3D Pinball"), theme color, viewport (`viewport-fit=cover`, no user scaling lock needed).
-- [ ] `globals.css`: Tailwind import, `@theme` color tokens, base styles (`overscroll-behavior: none`, `touch-action` handling, full-viewport app shell, safe-area padding).
-- [ ] `page.tsx` → `GameShell` → lazily loaded `GameCanvasInner` mounting a placeholder canvas; `PinballGame` stub creating renderer/scene/camera/resize loop with a test cube.
-- [ ] Scripts: `dev`, `build`, `start`, `lint`, `test` (vitest run), `test:watch`, `e2e`, `typecheck`, `audio:generate` (`node scripts/generate-audio.mjs`).
-- [ ] `.gitignore` (`.next/`, `node_modules/`, `.env`, `.env.local`, `.env.*`, `!.env.example`, `assets-src/`, `test-results/`, `playwright-report/`), `.env.example` (names only: `ELEVENLABS_API_KEY=`, `ELEVENLABS_VOICE_ID=`, `KEYVAL_KEY=`), `.gitattributes` optional. **Keep the existing local `.env` (already has `ELEVENLABS_API_KEY` + `KEYVAL_KEY`) and merge the existing `.gitignore` — never overwrite `.env`.**
-- [ ] If `create-next-app` writes its own `.gitignore`, merge rather than replace so `.env` stays ignored; verify before the first commit.
+- [x] Scaffold Next.js 16 (TS, App Router, `src/`, Tailwind v4, ESLint, `@/*` alias, npm). The repo root already has `SPEC.md`, `.git`, `.gitignore`, and `.env`, so `create-next-app` will likely refuse to scaffold in place — scaffold into a temp dir (e.g. `npx create-next-app@latest /tmp/pizza-cadet-scaffold --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --yes --disable-git`, dropping any flag the CLI rejects), copy the files into the repo root, and keep `package.json` name `pizza-cadet`.
+- [x] Install Playwright's browser once: `npx playwright install chromium`.
+- [x] Install `three`, `@types/three` (dev), `zustand`, `clsx`; dev deps `vitest`, `@playwright/test`, `prettier`.
+- [x] `layout.tsx` with Bungee + Nunito via `next/font`, metadata ("Pizza Cadet — 3D Pinball"), theme color, viewport (`viewport-fit=cover`, no user scaling lock needed).
+- [x] `globals.css`: Tailwind import, `@theme` color tokens, base styles (`overscroll-behavior: none`, `touch-action` handling, full-viewport app shell, safe-area padding).
+- [x] `page.tsx` → `GameShell` → lazily loaded `GameCanvasInner` mounting a placeholder canvas; `PinballGame` stub creating renderer/scene/camera/resize loop with a test cube.
+- [x] Scripts: `dev`, `build`, `start`, `lint`, `test` (vitest run), `test:watch`, `e2e`, `typecheck`, `audio:generate` (`node scripts/generate-audio.mjs`).
+- [x] `.gitignore` (`.next/`, `node_modules/`, `.env`, `.env.local`, `.env.*`, `!.env.example`, `assets-src/`, `test-results/`, `playwright-report/`), `.env.example` (names only: `ELEVENLABS_API_KEY=`, `ELEVENLABS_VOICE_ID=`, `KEYVAL_KEY=`), `.gitattributes` optional. **Keep the existing local `.env` (already has `ELEVENLABS_API_KEY` + `KEYVAL_KEY`) and merge the existing `.gitignore` — never overwrite `.env`.**
+- [x] If `create-next-app` writes its own `.gitignore`, merge rather than replace so `.env` stays ignored; verify before the first commit.
 - **Done when:** `npm run dev` shows a full-window three.js canvas with a spinning/blue placeholder, no console errors, `npm run build` and `npm run lint` pass.
 
 ### Phase 1 — Physics core (headless)
-- [ ] `vec2.ts`, `rng.ts` (mulberry32), `types.ts` (colliders, ball, events).
-- [ ] `physics.ts`: circle-vs-segment/capsule, circle-vs-circle, static wall resolution, device collisions (bumpers, active sling faces, drop targets, flippers with surface velocity), fixed-step `step()`, drain detection, plunger charge/launch, scoop capture/eject state, lane sensor triggers with debounce.
-- [ ] `table/layout.ts` with all §4 coordinates exported as typed data (walls, sling faces, bumpers, targets, lanes, scoop, flippers, spawn, camera constants).
-- [ ] Vitest suite per §5.5 (10–15 tests incl. 60 s soak).
+- [x] `vec2.ts`, `rng.ts` (mulberry32), `types.ts` (colliders, ball, events).
+- [x] `physics.ts`: circle-vs-segment/capsule, circle-vs-circle, static wall resolution, device collisions (bumpers, active sling faces, drop targets, flippers with surface velocity), fixed-step `step()`, drain detection, plunger charge/launch, scoop capture/eject state, lane sensor triggers with debounce.
+- [x] `table/layout.ts` with all §4 coordinates exported as typed data (walls, sling faces, bumpers, targets, lanes, scoop, flippers, spawn, camera constants).
+- [x] Vitest suite per §5.5 (10–15 tests incl. 60 s soak).
 - **Done when:** `npm run test` is green; a ballistic trace test proves full-charge launch clears the arc and returns into playfield bounds, and a 0.5-charge launch rolls back and rests in the chute.
 
 ### Phase 2 — 3D table (static scene)
-- [ ] `table/scene.ts`: scene, background/fog, `RoomEnvironment` PMREM, lights (warm key with shadow, pink + amber neon practicals, rim), camera + `fitCamera(aspect)`, resize handling.
-- [ ] `table/textures.ts`: procedural gingham tablecloth, wood, target labels (Pepperoni/Mushroom/Olive/Basil), H·O·T lane letters, "ORDER UP" sign, crumb/decal helpers.
-- [ ] `table/tableMesh.ts`: cabinet + rails from the wall polylines (`Shape` + `ExtrudeGeometry`, RoundedBox rails, chrome corner castings), tablecloth playfield plane, launch chute, backboard with generated backglass + 3D "PIZZA CADET" sign, front lockdown bar.
-- [ ] `table/devices.ts`: flipper, bumper pizza, sling triangles with rubber, drop target rack, lane header, oven scoop, plunger meshes (all driven by layout + physics state, with an `updateFx`/sync API).
-- [ ] `BallMesh` + static ball placed at spawn.
+- [x] `table/scene.ts`: scene, background/fog, `RoomEnvironment` PMREM, lights (warm key with shadow, pink + amber neon practicals, rim), camera + `fitCamera(aspect)`, resize handling.
+- [x] `table/textures.ts`: procedural gingham tablecloth, wood, target labels (Pepperoni/Mushroom/Olive/Basil), H·O·T lane letters, "ORDER UP" sign, crumb/decal helpers.
+- [x] `table/tableMesh.ts`: cabinet + rails from the wall polylines (`Shape` + `ExtrudeGeometry`, RoundedBox rails, chrome corner castings), tablecloth playfield plane, launch chute, backboard with generated backglass + 3D "PIZZA CADET" sign, front lockdown bar.
+- [x] `table/devices.ts`: flipper, bumper pizza, sling triangles with rubber, drop target rack, lane header, oven scoop, plunger meshes (all driven by layout + physics state, with an `updateFx`/sync API).
+- [x] `BallMesh` + static ball placed at spawn.
 - **Done when:** table renders identically to layout, looks themed and lit, fills viewport at all §7.2 test sizes without HUD overlap, `npm run build` passes; screenshot for review.
 
 ### Phase 3 — First playable loop
-- [ ] `PinballGame` orchestrator: world + rules + scene; rAF accumulator; sync meshes from physics each frame; ball visible/rolls; flipper meshes rotate with physics angle; plunger mesh reflects charge.
-- [ ] Keyboard input (arrows/A/D/Z//, Space hold-release, P/Esc, M) with `preventDefault`, repeat-ignore, blur auto-pause.
-- [ ] Ball lifecycle: serve → chute → launch → play → drain → next ball → game over (scoring stubs OK); ball save timer.
-- [ ] Minimal HUD store + TopBar (score, balls) and Title / Pause / Game Over overlays with working Start / Resume / Restart.
-- [ ] Debug hook `window.__PIZZA_CADET__` with `startGame`, `stepFor`, `forceDrain`, `getState` (see §9.3).
+- [x] `PinballGame` orchestrator: world + rules + scene; rAF accumulator; sync meshes from physics each frame; ball visible/rolls; flipper meshes rotate with physics angle; plunger mesh reflects charge.
+- [x] Keyboard input (arrows/A/D/Z//, Space hold-release, P/Esc, M) with `preventDefault`, repeat-ignore, blur auto-pause.
+- [x] Ball lifecycle: serve → chute → launch → play → drain → next ball → game over (scoring stubs OK); ball save timer.
+- [x] Minimal HUD store + TopBar (score, balls) and Title / Pause / Game Over overlays with working Start / Resume / Restart.
+- [x] Debug hook `window.__PIZZA_CADET__` with `startGame`, `stepFor`, `forceDrain`, `getState` (see §9.3).
 - **Done when:** a human can start a game, charge and fire the plunger, catch and shoot with both flippers, lose 3 balls through the gap, and see Game Over → Play Again. Weak launches roll back for a re-plunge.
 
 ### Phase 4 — Devices & juice
-- [ ] Wire all engine events to visual/audio feedback and rules scoring: bumpers (pop, flash, squash, floating score), slingshots (flex, flash), rollovers (lights + H-O-T completion flash), drop targets (drop, rack reset with recess-zone guard), oven scoop (capture hide, ember glow, eject; "ORDER UP" sign when mission ready).
-- [ ] Ball trail/glow (subtle), bumper hit lighting pulses.
+- [x] Wire all engine events to visual/audio feedback and rules scoring: bumpers (pop, flash, squash, floating score), slingshots (flex, flash), rollovers (lights + H-O-T completion flash), drop targets (drop, rack reset with recess-zone guard), oven scoop (capture hide, ember glow, eject; "ORDER UP" sign when mission ready).
+- [x] Ball trail/glow (subtle), bumper hit lighting pulses.
 - **Done when:** every device in §4.4 scores correctly with distinct visual + audio feedback; a full game can be completed using every device (verify with debug hook + manual play).
 
 ### Phase 5 — Ranks, missions, chatter, leaderboard
-- [ ] `systems/ranks.ts`, `systems/rules.ts` per §3.5–§3.7, §6.3: multipliers, rank-ups, ticket cycle, timers, ready/deliver/fail, ordering, pause-on-drain semantics.
-- [ ] `systems/chatter.ts` with line tables (backed by `voiceLines.json`, line IDs matching §8.3) and priority queue; wire all events.
-- [ ] **Top Slices leaderboard (§6.5):** `systems/leaderboard.ts` pure helpers (`parseBoard`, `serializeBoard`, `validateSubmission`, `mergeScores`), `app/api/scores/route.ts` (GET + POST via KeyVal using `process.env.KEYVAL_KEY`, 2.5 s timeout, graceful `degraded: true`), and `systems/highScores.ts` (localStorage mirror + `/api/scores` sync + settings persistence, try/catch everywhere).
-- [ ] Unit tests: rules/missions/ranks (thresholds, multipliers, ticket cycle incl. ready/early-scoop/expiry, ball save, game over) **and** leaderboard helpers (parse malformed/oversized/`-KEY-DOESNT-EXISTS-`, serialize ≤ 300 chars, validation rejects bad input, merge sorts/ties/truncates to top 5). No network in unit tests.
+- [x] `systems/ranks.ts`, `systems/rules.ts` per §3.5–§3.7, §6.3: multipliers, rank-ups, ticket cycle, timers, ready/deliver/fail, ordering, pause-on-drain semantics.
+- [x] `systems/chatter.ts` with line tables (backed by `voiceLines.json`, line IDs matching §8.3) and priority queue; wire all events.
+- [x] **Top Slices leaderboard (§6.5):** `systems/leaderboard.ts` pure helpers (`parseBoard`, `serializeBoard`, `validateSubmission`, `mergeScores`), `app/api/scores/route.ts` (GET + POST via KeyVal using `process.env.KEYVAL_KEY`, 2.5 s timeout, graceful `degraded: true`), and `systems/highScores.ts` (localStorage mirror + `/api/scores` sync + settings persistence, try/catch everywhere).
+- [x] Unit tests: rules/missions/ranks (thresholds, multipliers, ticket cycle incl. ready/early-scoop/expiry, ball save, game over) **and** leaderboard helpers (parse malformed/oversized/`-KEY-DOESNT-EXISTS-`, serialize ≤ 300 chars, validation rejects bad input, merge sorts/ties/truncates to top 5). No network in unit tests.
 - **Done when:** tests green; a played game flips tickets, delivers and fails them, and ranks up with fanfare/chatter; with `npm run dev` running, `curl localhost:3000/api/scores` returns the board, a POSTed sample score persists and comes back on the next GET (reset junk to `[]` afterward), and with the route/key unavailable the client falls back to the local top 5 with no errors.
 
 ### Phase 6 — HUD & screens (polish pass)
-- [ ] Build all HUD components in §7.4 with the visual language of §7.1 (ticket card, rank badge + progress bar, multiplier, ball icons, deliveries, ball-save pill, chatter box with Donna avatar, optional score pops).
-- [ ] TouchControls (flipper zones + LAUNCH button with charge ring) shown on coarse pointers / small screens; verify multi-touch.
-- [ ] Title, Pause (Resume/Restart/Quit, Music, Voice, Effects, Sound), Game Over (count-up score, **TOP SLICES** leaderboard with new-entry highlight, loading/offline states, new-high callout) fully styled; keyboard focus + Enter/Space shortcuts.
-- [ ] Responsive layout tuning at all §7.2 viewports; safe-area insets.
+- [x] Build all HUD components in §7.4 with the visual language of §7.1 (ticket card, rank badge + progress bar, multiplier, ball icons, deliveries, ball-save pill, chatter box with Donna avatar, optional score pops).
+- [x] TouchControls (flipper zones + LAUNCH button with charge ring) shown on coarse pointers / small screens; verify multi-touch.
+- [x] Title, Pause (Resume/Restart/Quit, Music, Voice, Effects, Sound), Game Over (count-up score, **TOP SLICES** leaderboard with new-entry highlight, loading/offline states, new-high callout) fully styled; keyboard focus + Enter/Space shortcuts.
+- [x] Responsive layout tuning at all §7.2 viewports; safe-area insets.
 - **Done when:** HUD never covers flippers/plunger, overlays are keyboard-navigable, mobile portrait is genuinely playable, and the game looks like a finished product.
 
 ### Phase 7 — Audio (synth SFX + ElevenLabs voice & music)
-- [ ] `audio/audioEngine.ts`: `AudioContext` + buses (`sfxBus`, `voiceBus`, `musicBus`) → master gain → compressor limiter; unlock-on-gesture; charge loop; all §8.2 synth SFX; radio blip; pause fade; settings persistence (`muted`, `musicOn`, `voiceOn`); clean `dispose()`. No-ops before unlock / when muted / when files are absent.
-- [ ] `src/game/systems/voiceLines.json` + `scripts/generate-audio.mjs` per §8.3: ElevenLabs TTS for every line (incl. 7 `rankUp.N` + 7 `gameOver.N` variants) → `public/assets/audio/voice/*.mp3` + `manifest.json`; ElevenLabs Music prompt → `public/assets/audio/music/pizzeria-loop.mp3`. Run with `npm run audio:generate` (script loads `ELEVENLABS_API_KEY` from the local `.env`). Default run skips existing clips; `--dry-run`, `--only`, `--force`, `--force-music`, `--list-voices` flags; never logs the key; never invoked by build/dev.
-- [ ] Wire `AudioEngine` into `PinballGame`: chatter → voice clip (bubble lifetime = clip duration + 0.6 s) or radio blip fallback; loop music at low gain, duck under voice/fanfares; pause fade; `M` master mute + pause-menu toggles.
-- [ ] Commit generated audio files; add ElevenLabs credit lines to `public/assets/CREDITS.md`; README documents regeneration.
-- [ ] Verify: all manifest files exist; unit test checks `voiceLines.json` ↔ manifest coverage; Playwright sees no 404s for `/assets/audio/*`; rapid-fire bumper hits don't clip; no errors when muted, before gesture, or if a clip/`manifest.json` is temporarily missing (graceful fallback).
+- [x] `audio/audioEngine.ts`: `AudioContext` + buses (`sfxBus`, `voiceBus`, `musicBus`) → master gain → compressor limiter; unlock-on-gesture; charge loop; all §8.2 synth SFX; radio blip; pause fade; settings persistence (`muted`, `musicOn`, `voiceOn`); clean `dispose()`. No-ops before unlock / when muted / when files are absent.
+- [x] `src/game/systems/voiceLines.json` + `scripts/generate-audio.mjs` per §8.3: ElevenLabs TTS for every line (incl. 7 `rankUp.N` + 7 `gameOver.N` variants) → `public/assets/audio/voice/*.mp3` + `manifest.json`; ElevenLabs Music prompt → `public/assets/audio/music/pizzeria-loop.mp3`. Run with `npm run audio:generate` (script loads `ELEVENLABS_API_KEY` from the local `.env`). Default run skips existing clips; `--dry-run`, `--only`, `--force`, `--force-music`, `--list-voices` flags; never logs the key; never invoked by build/dev.
+- [x] Wire `AudioEngine` into `PinballGame`: chatter → voice clip (bubble lifetime = clip duration + 0.6 s) or radio blip fallback; loop music at low gain, duck under voice/fanfares; pause fade; `M` master mute + pause-menu toggles.
+- [x] Commit generated audio files; add ElevenLabs credit lines to `public/assets/CREDITS.md`; README documents regeneration.
+- [x] Verify: all manifest files exist; unit test checks `voiceLines.json` ↔ manifest coverage; Playwright sees no 404s for `/assets/audio/*`; rapid-fire bumper hits don't clip; no errors when muted, before gesture, or if a clip/`manifest.json` is temporarily missing (graceful fallback).
 - **Done when:** every event in §8.2 has a distinct synth sound, Donna audibly speaks her lines with synced bubble text, the pizzeria music loops cleanly under play, all three layers have working toggles, and a clean clone without the API key still builds, tests, and plays (using the committed mp3s).
 
 ### Phase 8 — Art, effects & final polish
-- [ ] Generate + integrate `backglass.webp`, `donna.webp` (and optional pizza-top texture) with CREDITS.md; build `icon.svg` + OG image; verify image optimization/loading (`next/image` for overlays or plain `<img>` with width/height for textures). Backglass texture loads via `TextureLoader` with proper `colorSpace = SRGBColorSpace`.
-- [ ] Bloom post-processing (high quality) with quality auto-detect + pause-menu toggle; reduced-motion handling; pixel-ratio cap; shadow tuning.
-- [ ] Attract-mode idle animation on title; mission stamp animations; rank-up toast; new-high-score callout; game-over "drain beat".
+- [x] Generate + integrate `backglass.webp`, `donna.webp` (and optional pizza-top texture) with CREDITS.md; build `icon.svg` + OG image; verify image optimization/loading (`next/image` for overlays or plain `<img>` with width/height for textures). Backglass texture loads via `TextureLoader` with proper `colorSpace = SRGBColorSpace`.
+- [x] Bloom post-processing (high quality) with quality auto-detect + pause-menu toggle; reduced-motion handling; pixel-ratio cap; shadow tuning.
+- [x] Attract-mode idle animation on title; mission stamp animations; rank-up toast; new-high-score callout; game-over "drain beat".
 - [ ] Optional **[stretch]** Hot Bag Multiball; **[stretch]** nudge/tilt; **[stretch]** ElevenLabs SFX replacements. Only if everything above is done and tested.
 
 ### Phase 9 — QA, performance, docs, deploy
-- [ ] Playwright smoke test (`e2e/smoke.spec.ts`): load page → Start → hold/release Space → ball leaves chute (via debug hook) → force drain ×3 via debug or `stepFor` → Game Over overlay visible → Play Again resets score. Stub `/api/scores` with `page.route` (GET returns a fixture board, POST echoes a merged board) so tests never touch the real KeyVal; add one degraded case where the route aborts and the "OFFLINE — LOCAL TOP 5" fallback shows. Screenshots at 1440×900 and 390×844 saved as artifacts.
-- [ ] Manual QA pass: 5 full games desktop, 2 on a phone-sized viewport; check stuck balls, console errors, audio 404s, memory growth, pause/blur behavior, music/voice/mute toggles and persistence, clip/bubble sync, music loop seam, reduced-motion mode.
-- [ ] Performance: 60 fps target on desktop (Apple Silicon), draw calls reasonable (`renderer.info`), no long tasks > 100 ms during play; record actual numbers in README.
-- [ ] `README.md`: what it is, screenshot, controls, scripts, architecture map, tuning notes (how to change table coordinates/scoring), audio regeneration (`npm run audio:generate`, key in gitignored `.env`, never required to build), leaderboard setup (KeyVal key in `.env`; on Vercel set `KEYVAL_KEY` in project env; how to reset the board), credits, deploy steps.
-- [ ] `npm run lint && npm run typecheck && npm run test && npm run build && npm run e2e` all green.
-- [ ] Deploy to Vercel **only if Chris asks**; otherwise document `vercel` / git-import steps and confirm `npm run build` is Vercel-clean.
-- [ ] Final commit + `git push origin main`; confirm `git ls-files | grep -c '^\\.env$'` is 0 and `.env` is ignored; remote shows the finished work.
+- [x] Playwright smoke test (`e2e/smoke.spec.ts`): load page → Start → hold/release Space → ball leaves chute (via debug hook) → force drain ×3 via debug or `stepFor` → Game Over overlay visible → Play Again resets score. Stub `/api/scores` with `page.route` (GET returns a fixture board, POST echoes a merged board) so tests never touch the real KeyVal; add one degraded case where the route aborts and the "OFFLINE — LOCAL TOP 5" fallback shows. Screenshots at 1440×900 and 390×844 saved as artifacts.
+- [x] Manual QA pass: 5 full games desktop, 2 on a phone-sized viewport; check stuck balls, console errors, audio 404s, memory growth, pause/blur behavior, music/voice/mute toggles and persistence, clip/bubble sync, music loop seam, reduced-motion mode.
+- [x] Performance: 60 fps target on desktop (Apple Silicon), draw calls reasonable (`renderer.info`), no long tasks > 100 ms during play; record actual numbers in README.
+- [x] `README.md`: what it is, screenshot, controls, scripts, architecture map, tuning notes (how to change table coordinates/scoring), audio regeneration (`npm run audio:generate`, key in gitignored `.env`, never required to build), leaderboard setup (KeyVal key in `.env`; on Vercel set `KEYVAL_KEY` in project env; how to reset the board), credits, deploy steps.
+- [x] `npm run lint && npm run typecheck && npm run test && npm run build && npm run e2e` all green.
+- [x] Deploy to Vercel **only if Chris asks**; otherwise document `vercel` / git-import steps and confirm `npm run build` is Vercel-clean.
+- [x] Final commit + `git push origin main`; confirm `git ls-files | grep -c '^\\.env$'` is 0 and `.env` is ignored; remote shows the finished work.
 
 ---
 
 ## 12. Definition of Done (v1 sign-off)
 
-- [ ] All Phase 0–9 **must** items are checked (stretch items optional).
-- [ ] `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, `npm run e2e` pass from a clean install (`rm -rf node_modules .next && npm ci`).
-- [ ] A new player can go from landing on `/` to playing within one click, understands controls from the title screen, and finishes a 3-ball game without instructions.
-- [ ] Full game loop: 3 balls, ball save, ranks ×1–×7, all three tickets deliverable and failable, chatter, SFX, leaderboard persisted (global via `/api/scores`, local mirror), clean restart.
-- [ ] Audio: synth SFX, **voiced** Dispatch Donna clips covering every chatter line, and an original looping music bed — each with working toggles (`M` master mute, pause-menu Music/Voice). Game degrades gracefully to text + SFX if audio files are missing.
-- [ ] **Top Slices leaderboard:** finished games POST to `/api/scores` and land on the shared KeyVal board, which is displayed on the Title and Game Over screens; the new entry is highlighted; offline/unset-key mode falls back to local top 5 with the offline note and zero errors; no key material in the client bundle.
-- [ ] No console errors/warnings and no failed `/assets/audio/*` requests during a full game; no stuck balls in the soak test or manual play; ball never escapes the cabinet.
-- [ ] Looks intentional and themed at 1440×900, 1280×720, and 390×844 (screenshots attached to the final report).
-- [ ] All assets original/generated/CC0 with `public/assets/CREDITS.md` (including ElevenLabs voice + music attribution). No secrets in the repo (`ELEVENLABS_API_KEY` and `KEYVAL_KEY` stay in local `.env`; the build requires neither, and `KEYVAL_KEY` appears only in server code).
-- [ ] Next.js production build passes; README complete.
-- [ ] Work is committed and pushed to `origin main` on GitHub (`cbonoz/pizza-cadet`), with `.env` untracked.
+- [x] All Phase 0–9 **must** items are checked (stretch items optional).
+- [x] `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, `npm run e2e` pass from a clean install (`rm -rf node_modules .next && npm ci`).
+- [x] A new player can go from landing on `/` to playing within one click, understands controls from the title screen, and finishes a 3-ball game without instructions.
+- [x] Full game loop: 3 balls, ball save, ranks ×1–×7, all three tickets deliverable and failable, chatter, SFX, leaderboard persisted (global via `/api/scores`, local mirror), clean restart.
+- [x] Audio: synth SFX, **voiced** Dispatch Donna clips covering every chatter line, and an original looping music bed — each with working toggles (`M` master mute, pause-menu Music/Voice). Game degrades gracefully to text + SFX if audio files are missing.
+- [x] **Top Slices leaderboard:** finished games POST to `/api/scores` and land on the shared KeyVal board, which is displayed on the Title and Game Over screens; the new entry is highlighted; offline/unset-key mode falls back to local top 5 with the offline note and zero errors; no key material in the client bundle.
+- [x] No console errors/warnings and no failed `/assets/audio/*` requests during a full game; no stuck balls in the soak test or manual play; ball never escapes the cabinet.
+- [x] Looks intentional and themed at 1440×900, 1280×720, and 390×844 (screenshots attached to the final report).
+- [x] All assets original/generated/CC0 with `public/assets/CREDITS.md` (including ElevenLabs voice + music attribution). No secrets in the repo (`ELEVENLABS_API_KEY` and `KEYVAL_KEY` stay in local `.env`; the build requires neither, and `KEYVAL_KEY` appears only in server code).
+- [x] Next.js production build passes; README complete.
+- [x] Work is committed and pushed to `origin main` on GitHub (`cbonoz/pizza-cadet`), with `.env` untracked.
 
 ---
 

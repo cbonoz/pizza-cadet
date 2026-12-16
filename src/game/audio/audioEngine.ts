@@ -87,6 +87,14 @@ export class AudioEngine {
     return this.ctx !== null && this.ctx.state === 'running';
   }
 
+  get voiceClipCount(): number {
+    return this.buffers.size;
+  }
+
+  get musicLoaded(): boolean {
+    return this.musicBuffer !== null;
+  }
+
   /** Create/resume the AudioContext on the first user gesture, then lazily load clips. */
   unlock(): void {
     if (typeof window === 'undefined') return;

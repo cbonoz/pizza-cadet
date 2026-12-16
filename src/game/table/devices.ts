@@ -61,6 +61,7 @@ export class Devices {
   private ovenReady = false;
   private ovenPulse = 0;
   private ovenTime = 0;
+  private attract = false;
 
   constructor() {
     this.group.name = 'devices';
@@ -488,6 +489,11 @@ export class Devices {
   private plungerChargeTarget = 0;
 
   // ------------------------------------------------------------ FX
+  /** Gentle bumper glow cycling on the title attract screen. */
+  setAttract(on: boolean): void {
+    this.attract = on;
+  }
+
   setLaneLit(id: string, lit: boolean): void {
     const view = this.lanes.get(id);
     if (!view || view.lit === lit) return;
@@ -545,11 +551,19 @@ export class Devices {
     this.ovenTime += dt;
 
     // bumpers
+    let bumperIndex = 0;
     for (const v of this.bumpers.values()) {
       v.flash = Math.max(0, v.flash - dt * 4.8);
       const s = 1 + 0.14 * v.flash * v.flash + 0.03 * v.flash;
       v.group.scale.set(s, 1 + 0.3 * v.flash, s);
-      v.glowMat.opacity = 0.5 + 0.5 * v.flash;
+      if (this.attract) {
+        const wave = 0.5 + 0.5 * Math.sin(this.ovenTime * 2.4 + bumperIndex * 1.7);
+        v.glowMat.opacity = 0.45 + 0.35 * wave;
+        v.group.scale.y = 1 + 0.05 * wave;
+      } else {
+        v.glowMat.opacity = 0.5 + 0.5 * v.flash;
+      }
+      bumperIndex += 1;
     }
 
     // slings
