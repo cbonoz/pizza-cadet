@@ -2,6 +2,8 @@
 
 > **Hot slices. Hot flippers.** A neon-pizzeria pinball game in the spirit of *3D Pinball: Space Cadet*, built with Next.js and three.js.
 
+## ▶ [Play Pizza Cadet → https://pizza-cadet.vercel.app/](https://pizza-cadet.vercel.app/)
+
 Three balls, two flippers, and one very opinionated dispatcher. Work Big Cheese's lunch-rush tickets before the timer runs out, climb from **Dough Trainee** to **Slice Legend**, and put a score on the shared **Top Slices** board.
 
 ![Pizza Cadet mid-game](screenshots/desktop-midgame.png)
@@ -212,6 +214,8 @@ npm run lint && npm run typecheck && npm run test && npm run build && npm run e2
 ---
 
 ## Deploying to Vercel
+
+**Live:** https://pizza-cadet.vercel.app/
 
 The app deploys as a standard Next.js app (do **not** add `output: 'export'` — `/api/scores` is a serverless function).
 
