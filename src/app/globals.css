@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: var(--font-bungee), Impact, "Arial Black", sans-serif;
+  --font-sans: var(--font-nunito), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-navy: #0d1326;
+  --color-navy-2: #1b2140;
+  --color-cream: #fff4e6;
+  --color-dough: #f6d58b;
+  --color-crust: #b5651d;
+  --color-sauce: #d7263d;
+  --color-basil: #3fa34d;
+  --color-neon-pink: #ff3d7f;
+  --color-neon-amber: #ffb627;
+  --color-chrome: #e8eef5;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #0d1326;
+  color: #fff4e6;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid #ffb627;
+  outline-offset: 2px;
+}
+
+/* ---- HUD / screen animations ---- */
+
+@keyframes chatterIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes stampIn {
+  0% {
+    opacity: 0;
+    transform: scale(1.5) rotate(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-1.5deg);
+  }
+}
+
+@keyframes rankToast {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.85);
+  }
+  10% {
+    opacity: 1;
+    transform: translateY(0) scale(1.04);
+  }
+  16% {
+    transform: translateY(0) scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.96);
+  }
+}
+
+@keyframes rowGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 182, 39, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 22px 4px rgba(255, 182, 39, 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,163 @@
+{
+  "voiceId": "FGY2WhTYpPnrIDTdsKH5",
+  "model": "eleven_multilingual_v2",
+  "generatedAt": "2026-12-16T00:30:50.921Z",
+  "lines": {
+    "start.0": {
+      "file": "/assets/audio/voice/start.0.mp3",
+      "text": "Welcome to the kitchen, rookie. Three balls. No crying over spilled marinara."
+    },
+    "start.1": {
+      "file": "/assets/audio/voice/start.1.mp3",
+      "text": "Apron on, Cadet. Big Cheese is watching."
+    },
+    "launch.0": {
+      "file": "/assets/audio/voice/launch.0.mp3",
+      "text": "Hot bag's out the door!"
+    },
+    "launch.1": {
+      "file": "/assets/audio/voice/launch.1.mp3",
+      "text": "Order up — go go go!"
+    },
+    "fullLaunch.0": {
+      "file": "/assets/audio/voice/fullLaunch.0.mp3",
+      "text": "Right over the top! Show-off."
+    },
+    "weakLaunch.0": {
+      "file": "/assets/audio/voice/weakLaunch.0.mp3",
+      "text": "Put some elbow into it, Cadet."
+    },
+    "bumper.0": {
+      "file": "/assets/audio/voice/bumper.0.mp3",
+      "text": "Extra pepperoni!"
+    },
+    "bumper.1": {
+      "file": "/assets/audio/voice/bumper.1.mp3",
+      "text": "Ooh, crispy!"
+    },
+    "bumper.2": {
+      "file": "/assets/audio/voice/bumper.2.mp3",
+      "text": "That one's well done!"
+    },
+    "sling.0": {
+      "file": "/assets/audio/voice/sling.0.mp3",
+      "text": "Zip!"
+    },
+    "sling.1": {
+      "file": "/assets/audio/voice/sling.1.mp3",
+      "text": "Watch your fingers!"
+    },
+    "hotComplete.0": {
+      "file": "/assets/audio/voice/hotComplete.0.mp3",
+      "text": "H! O! T! Hot box is humming!"
+    },
+    "bankClear.0": {
+      "file": "/assets/audio/voice/bankClear.0.mp3",
+      "text": "Mise en place! Beautiful."
+    },
+    "ticket.lunchRush.0": {
+      "file": "/assets/audio/voice/ticket.lunchRush.0.mp3",
+      "text": "Lunch rush! Hit all three pies, then slide it in the oven!"
+    },
+    "ticket.hotBox.0": {
+      "file": "/assets/audio/voice/ticket.hotBox.0.mp3",
+      "text": "Big Cheese wants a Hot Box. Spell it out — H, O, T!"
+    },
+    "ticket.fullOrder.0": {
+      "file": "/assets/audio/voice/ticket.fullOrder.0.mp3",
+      "text": "Full order! Knock down all four ingredients, then bake it!"
+    },
+    "ticketReady.0": {
+      "file": "/assets/audio/voice/ticketReady.0.mp3",
+      "text": "Ticket's ready — into the oven!"
+    },
+    "scoopEarly.0": {
+      "file": "/assets/audio/voice/scoopEarly.0.mp3",
+      "text": "Not ready yet, hon. Finish the ticket first."
+    },
+    "delivered.0": {
+      "file": "/assets/audio/voice/delivered.0.mp3",
+      "text": "Order delivered! Hot and fresh!"
+    },
+    "delivered.1": {
+      "file": "/assets/audio/voice/delivered.1.mp3",
+      "text": "Out the door! Big Cheese says thanks."
+    },
+    "ticketFailed.0": {
+      "file": "/assets/audio/voice/ticketFailed.0.mp3",
+      "text": "Timer's up — that order walked. Shake it off."
+    },
+    "rankUp.0": {
+      "file": "/assets/audio/voice/rankUp.0.mp3",
+      "text": "Look at you! You're a Dough Trainee now — multiplier's up."
+    },
+    "rankUp.1": {
+      "file": "/assets/audio/voice/rankUp.1.mp3",
+      "text": "Look at you! You're a Sauce Slinger now — multiplier's up."
+    },
+    "rankUp.2": {
+      "file": "/assets/audio/voice/rankUp.2.mp3",
+      "text": "Look at you! You're a Cheese Puller now — multiplier's up."
+    },
+    "rankUp.3": {
+      "file": "/assets/audio/voice/rankUp.3.mp3",
+      "text": "Look at you! You're a Crust Crusher now — multiplier's up."
+    },
+    "rankUp.4": {
+      "file": "/assets/audio/voice/rankUp.4.mp3",
+      "text": "Look at you! You're a Topping Titan now — multiplier's up."
+    },
+    "rankUp.5": {
+      "file": "/assets/audio/voice/rankUp.5.mp3",
+      "text": "Look at you! You're a Route Runner now — multiplier's up."
+    },
+    "rankUp.6": {
+      "file": "/assets/audio/voice/rankUp.6.mp3",
+      "text": "Look at you! You're a Slice Legend now — multiplier's up."
+    },
+    "ballSaved.0": {
+      "file": "/assets/audio/voice/ballSaved.0.mp3",
+      "text": "Hot bag saved! No charge."
+    },
+    "drained.0": {
+      "file": "/assets/audio/voice/drained.0.mp3",
+      "text": "Five-second rule?"
+    },
+    "drained.1": {
+      "file": "/assets/audio/voice/drained.1.mp3",
+      "text": "That one's on the floor. Grab a fresh dough ball."
+    },
+    "gameOver.0": {
+      "file": "/assets/audio/voice/gameOver.0.mp3",
+      "text": "Shift's over, Dough Trainee. Clock out — you earned a slice."
+    },
+    "gameOver.1": {
+      "file": "/assets/audio/voice/gameOver.1.mp3",
+      "text": "Shift's over, Sauce Slinger. Clock out — you earned a slice."
+    },
+    "gameOver.2": {
+      "file": "/assets/audio/voice/gameOver.2.mp3",
+      "text": "Shift's over, Cheese Puller. Clock out — you earned a slice."
+    },
+    "gameOver.3": {
+      "file": "/assets/audio/voice/gameOver.3.mp3",
+      "text": "Shift's over, Crust Crusher. Clock out — you earned a slice."
+    },
+    "gameOver.4": {
+      "file": "/assets/audio/voice/gameOver.4.mp3",
+      "text": "Shift's over, Topping Titan. Clock out — you earned a slice."
+    },
+    "gameOver.5": {
+      "file": "/assets/audio/voice/gameOver.5.mp3",
+      "text": "Shift's over, Route Runner. Clock out — you earned a slice."
+    },
+    "gameOver.6": {
+      "file": "/assets/audio/voice/gameOver.6.mp3",
+      "text": "Shift's over, Slice Legend. Clock out — you earned a slice."
+    },
+    "newHigh.0": {
+      "file": "/assets/audio/voice/newHigh.0.mp3",
+      "text": "New house record! Somebody frame that ticket."
+    }
+  }
+}
