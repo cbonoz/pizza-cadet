@@ -226,6 +226,10 @@ The app deploys as a standard Next.js app (do **not** add `output: 'export'` —
 
 ---
 
+## License
+
+This project's source code is released under the **MIT License** — see [`LICENSE`](LICENSE). Bundled third-party and generated assets are listed in [`public/assets/CREDITS.md`](public/assets/CREDITS.md) (e.g. Bungee and Nunito fonts under the SIL Open Font License 1.1; AI-generated art and ElevenLabs voice/music generated for this project).
+
 ## Credits
 
 See [`public/assets/CREDITS.md`](public/assets/CREDITS.md): AI-generated backglass + Donna portrait, committed ElevenLabs voice (Laura, `eleven_multilingual_v2`) and music (`music_v1`), procedural three.js geometry and canvas textures, code-synthesized SFX, Bungee + Nunito fonts (SIL OFL 1.1), and the KeyVal leaderboard service.
